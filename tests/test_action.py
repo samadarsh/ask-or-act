@@ -16,6 +16,7 @@ FILES = [
     ROOT / ".github" / "workflows" / "gate.yml",
     ROOT / ".github" / "workflows" / "ci.yml",
     ROOT / ".github" / "workflows" / "release.yml",
+    ROOT / ".github" / "workflows" / "pages.yml",
     ROOT / "examples" / "github" / "gate.yml",
 ]
 
@@ -135,3 +136,15 @@ def test_release_installs_from_testpypi_without_its_dependencies() -> None:
     assert "--index-url https://test.pypi.org/simple/" in smoke
     assert "smoke_installed.py" in smoke
     assert "diff built.txt served.txt" in smoke
+
+
+def test_pages_deploys_only_after_the_browser_check() -> None:
+    j = jobs((ROOT / ".github" / "workflows" / "pages.yml").read_text())
+    assert list(j) == ["build", "browser", "deploy"]
+    assert "needs: [build, browser]" in j["deploy"]
+    for name, block in j.items():
+        # Only the deploy job may write to Pages or ask for an OIDC token.
+        assert ("pages: write" in block) == (name == "deploy"), name
+        assert ("id-token: write" in block) == (name == "deploy"), name
+    assert "sha256sum -c" in j["build"]
+    assert "check_playground.py" in j["browser"]

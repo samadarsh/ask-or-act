@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- What this page may load and contact. connect-src is the "nothing leaves the tab"
+     promise: the pinned Pyodide CDN path, the pinned wheel's host, and this site.
+     The script hash is the report's theme toggle (tests/test_playground.py keeps it
+     in sync with src/ask_or_act/report/template.html). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net/pyodide/v314.0.7/full/ 'wasm-unsafe-eval' 'sha256-wM/Leloj8uB7yHSaSOG4OwKFQqkZB6Um2l63MhfM6Tk='; worker-src blob:; connect-src 'self' https://cdn.jsdelivr.net/pyodide/v314.0.7/full/ https://test-files.pythonhosted.org/ https://files.pythonhosted.org/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>ask-or-act playground</title>
+<meta name="description" content="Run ask-or-act in your browser: thresholds with a guarantee, calibration and a report, on demo data or your own file. Nothing is uploaded.">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>ask-or-act <span>playground</span></h1>
+    <p class="lede">When can an AI's decisions be trusted, and when should a human be asked?
+      This is the real <code>ask-or-act</code> Python package, running in your browser.
+      There is no server: your files never leave this tab.</p>
+    <p class="status" id="status" role="status" aria-live="polite">Loading…</p>
+  </div>
+</header>
+
+<main class="wrap grid">
+  <section class="panel controls" aria-labelledby="h-demo">
+    <h2 id="h-demo">The demo model</h2>
+    <p class="hint">A support-ticket router: 2,000 tickets a human also labelled, 500 new ones.</p>
+
+    <label for="k">Overconfidence <output id="k-out" for="k">1</output></label>
+    <input id="k" type="range" min="-1" max="3" step="0.25" value="1" disabled>
+    <div class="scale" aria-hidden="true"><span style="left:0">under</span><span class="mid" style="left:25%">calibrated</span><span class="mid" style="left:50%">default</span><span class="end" style="left:100%">very over</span></div>
+
+    <label for="alpha">Target risk α <output id="alpha-out" for="alpha">0.10</output></label>
+    <input id="alpha" type="range" min="0.05" max="0.25" step="0.01" value="0.1" disabled>
+    <p class="hint">At most this share of the decisions it acts on may be wrong
+      (with probability ≥ 90%).</p>
+
+    <label for="seed">Seed</label>
+    <input id="seed" type="number" min="0" max="999999" step="1" value="0" disabled>
+
+    <div class="note">
+      <strong>Try it:</strong> move overconfidence from 0 to 3. Accuracy stays the same and
+      the act threshold moves, but the guarantee still holds: thresholds are fitted on
+      held-out data, so a miscalibrated model gets a different threshold, not a broken
+      promise. The calibration warning is what changes.
+    </div>
+
+    <h2 id="h-file">Your own file</h2>
+    <p class="hint">CSV, TSV or JSONL with <code>id</code>, <code>prediction</code>,
+      <code>confidence</code> and <code>human_label</code> columns. It is read here, in the tab.</p>
+    <input id="file" type="file" accept=".csv,.tsv,.jsonl" disabled aria-labelledby="h-file">
+    <button id="back" type="button" hidden>Back to the demo</button>
+  </section>
+
+  <section class="panel term" aria-labelledby="h-out">
+    <h2 id="h-out">Terminal</h2>
+    <pre id="out" tabindex="0" aria-live="polite"></pre>
+  </section>
+
+  <section class="panel report" aria-labelledby="h-report">
+    <div class="bar">
+      <h2 id="h-report">Report</h2>
+      <span class="actions">
+        <button id="dl-report" type="button" disabled>Download report</button>
+        <button id="dl-csv" type="button" disabled>Download data</button>
+      </span>
+    </div>
+    <iframe id="frame" title="ask-or-act HTML report" sandbox="allow-scripts"></iframe>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Same results as <code>pip install ask-or-act</code> then <code>ask-or-act demo</code>.
+    Powered by <a href="https://pyodide.org">Pyodide</a>. Source and docs:
+    <a href="https://github.com/samadarsh/ask-or-act">github.com/samadarsh/ask-or-act</a>.
+    <span id="versions"></span></p>
+</footer>
+</body>
+</html>

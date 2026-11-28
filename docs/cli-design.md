@@ -754,7 +754,7 @@ checks it). The report is `report` on the same file, titled as the demo.
   calibrated, K < 0 underconfident. Only the confidences change: the same seed gives
   the same tickets, answers and accuracy, so the effect of miscalibration alone shows.
   `--seed` changes the tickets. With the defaults the data is byte-identical to
-  1.0.0rc1 (a test pins its hash).
+  1.0.0rc1 (a test pins its hash). The browser playground (docs/release.md) uses both.
 - The 30-second budget is a CI test. The demo takes about 1 s with the full 2,000
   bootstrap resamples, so it doesn't lower them.
 

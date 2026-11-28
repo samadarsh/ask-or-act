@@ -1,0 +1,79 @@
+# Deploys the browser playground (playground/) to GitHub Pages, after checking the
+# pinned wheel's sha256 and driving the page in headless Chromium
+# (scripts/check_playground.py). The page runs ask-or-act in the visitor's browser with
+# Pyodide; there is no server. Only the deploy job may write to Pages.
+name: Playground
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "playground/**"
+      - ".github/workflows/pages.yml"
+      - "scripts/check_playground.py"
+  workflow_dispatch: # never pull_request_target
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The pinned wheel downloads and matches its sha256
+        run: |
+          url="$(jq -r .url playground/wheel.json)"
+          sha="$(jq -r .sha256 playground/wheel.json)"
+          curl -fsSL "$url" -o "$RUNNER_TEMP/ask_or_act.whl"
+          echo "$sha  $RUNNER_TEMP/ask_or_act.whl" | sha256sum -c -
+
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp playground/index.html playground/app.js playground/worker.js \
+            playground/style.css playground/entry.py playground/wheel.json _site/
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Drive the page in headless Chromium
+        run: |
+          mkdir _site
+          cp playground/index.html playground/app.js playground/worker.js \
+            playground/style.css playground/entry.py playground/wheel.json _site/
+          python3 -m http.server -d _site -b 127.0.0.1 8765 &
+          uv run --no-project --with playwright==1.65.2 playwright install --with-deps chromium
+          uv run --no-project --with playwright==1.65.2 \
+            python scripts/check_playground.py http://127.0.0.1:8765/
+
+  deploy:
+    needs: [build, browser]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write # publish the site; nothing else
+      id-token: write # deploy-pages proves its identity to Pages
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

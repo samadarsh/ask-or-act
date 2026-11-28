@@ -53,6 +53,22 @@ cd "$(mktemp -d)" && /tmp/venv/bin/python -I ~/Developer/ask-or-act/scripts/smok
 
 TestPyPI never accepts the same version twice: a fix is a new `rcN+1`.
 
+## The playground
+
+`playground/` is a static page: Pyodide (pinned, from jsDelivr) runs the published
+ask-or-act wheel in the visitor's browser. `playground/wheel.json` pins that wheel by
+URL and sha256; the page checks the hash before installing it. To move the pin to a
+newly published version:
+
+```sh
+uv run python scripts/playground_wheel.py 1.0.0rc2 --index testpypi   # or --index pypi
+```
+
+`.github/workflows/pages.yml` deploys it when `playground/` changes on `main`: it
+checks the wheel's hash, drives the page in headless Chromium
+(`scripts/check_playground.py`), and only then deploys. One-time setup: Settings →
+Pages → Source: *GitHub Actions*.
+
 ## The release (M8d, after the study results)
 
 The steps that replace `COMMIT_SHA` in the Action snippets are in the milestone 8 plan
