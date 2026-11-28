@@ -1,21 +1,39 @@
 [project]
 name = "ask-or-act"
-version = "0.0.1"
+version = "1.0.0rc1"  # 1.0.0 once the study results are in (M8d)
 description = "Tells you when an AI's decisions can be trusted and when to escalate to a human."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Sam Adarsh" }]
 requires-python = ">=3.12"
+keywords = [
+    "calibration", "selective-prediction", "llm-evaluation", "llm-as-a-judge",
+    "conformal", "human-in-the-loop", "escalation", "reliability",
+]
 dependencies = [
     "numpy>=2.0",  # vectorized metrics + bootstrap resampling
 ]
+# No "License ::" classifier: with an SPDX `license` expression (PEP 639), PyPI rejects one.
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://github.com/samadarsh/ask-or-act"
+Documentation = "https://github.com/samadarsh/ask-or-act/tree/main/docs"
+Issues = "https://github.com/samadarsh/ask-or-act/issues"
+Changelog = "https://github.com/samadarsh/ask-or-act/blob/main/CHANGELOG.md"
 
 [project.scripts]
 ask-or-act = "ask_or_act.cli:main"
@@ -35,6 +53,12 @@ data = [
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The M7 study analysis finds its inputs by repo-relative paths, so it only works from a
+# checkout (it runs from the analysis-v1 tag). Keep it out of the installed package.
+# tests/test_packaging.py checks that nothing left in the wheel imports these.
+wheel-exclude = ["ask_or_act/study_analysis.py", "ask_or_act/study_fakes.py"]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]

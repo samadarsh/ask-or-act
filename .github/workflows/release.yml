@@ -1,0 +1,171 @@
+# Publishes ask-or-act to TestPyPI and then PyPI when a version tag is pushed.
+#
+#   v1.0.0rc1, v1.0.0rc2, ...  -> TestPyPI only (the dry run)
+#   v1.0.0                     -> TestPyPI, then PyPI
+#
+# Trusted publishing (OIDC): there is no API token anywhere. PyPI trusts this workflow
+# file in this repository, running in the named environment. Each upload waits in a
+# GitHub environment (testpypi, pypi) until the author approves it.
+# The same files built once in `build` are smoke-tested, uploaded, and checked byte for
+# byte against what the index serves. Nothing here can write to the repository.
+name: Release
+
+on:
+  push:
+    tags: ["v*"] # never pull_request_target
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the "tag is on main" check needs history
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: The tag matches pyproject's version and is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(uv version --short)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG but pyproject.toml says $version"; exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$TAG is not on main"; exit 1; }
+
+      - name: Build the sdist and wheel
+        run: uv build --out-dir dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+        from: [wheel, sdist]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # only for scripts/smoke_installed.py
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Install the built file into a fresh environment and smoke-test it
+        env:
+          FROM: ${{ matrix.from }}
+        run: |
+          version="$(uv version --short)"
+          case "$FROM" in
+            wheel) file="$(ls dist/*.whl)" ;;
+            sdist) file="$(ls dist/*.tar.gz)" ;;
+          esac
+          uv venv "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" "$file"
+          cd "$(mktemp -d)"
+          "$RUNNER_TEMP/venv/bin/python" -I "$GITHUB_WORKSPACE/scripts/smoke_installed.py" "$version"
+
+  testpypi:
+    needs: smoke
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/ask-or-act
+    permissions:
+      id-token: write # trusted publishing; nothing else
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-smoke:
+    needs: testpypi
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      # ask-or-act comes from TestPyPI ONLY (--no-deps), its dependencies from PyPI only:
+      # TestPyPI also hosts unofficial uploads of names like numpy.
+      - name: Install from TestPyPI and smoke-test it
+        run: |
+          version="$(uv version --short)"
+          uv venv "$RUNNER_TEMP/venv"
+          py="$RUNNER_TEMP/venv/bin/python"
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do   # the index can take a minute to serve it
+            uv pip install --python "$py" --no-deps --no-cache \
+              --index-url https://test.pypi.org/simple/ "ask-or-act==$version" && break
+            [ "$attempt" = 10 ] && exit 1
+            sleep 30
+          done
+          "$py" -I -c "from importlib.metadata import requires
+          print('\n'.join(r for r in requires('ask-or-act') or [] if 'extra ==' not in r))" \
+            > "$RUNNER_TEMP/deps.txt"
+          uv pip install --python "$py" -r "$RUNNER_TEMP/deps.txt"
+          uv pip check --python "$py"
+          cd "$(mktemp -d)"
+          "$py" -I "$GITHUB_WORKSPACE/scripts/smoke_installed.py" "$version"
+
+      - name: TestPyPI serves exactly the files that were built
+        run: |
+          version="$(uv version --short)"
+          curl -fsS "https://test.pypi.org/pypi/ask-or-act/$version/json" \
+            | jq -r '.urls[] | .digests.sha256 + "  " + .filename' | sort -k2 > served.txt
+          (cd dist && sha256sum -- *) | sort -k2 > built.txt
+          diff built.txt served.txt
+
+  pypi:
+    needs: testpypi-smoke
+    # Release candidates stop at TestPyPI.
+    if: ${{ !contains(github.ref_name, 'rc') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/ask-or-act
+    permissions:
+      id-token: write # trusted publishing; nothing else
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

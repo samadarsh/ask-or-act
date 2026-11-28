@@ -59,6 +59,7 @@ uv run ask-or-act demo                             # example file + report in a 
 uv run ask-or-act gate new.csv --baseline base.csv  # M6 CI gate: exit 1 only if worse beyond noise
 uv run ask-or-act changelog [--last N]             # decision changelog; `changelog expect` before a run
 uv run python scripts/gate_simulation.py          # the gate's false-FAIL/power simulation (~4 min)
+python -I scripts/smoke_installed.py VERSION       # smoke-test an installed wheel (docs/release.md)
 uv run python -m tests.test_cli_docs --write       # refresh docs/cli-design.md real-output blocks
 uv run ask-or-act judge runs/<mt_bench-run>        # M4 judge mode: agreement, position/length/ties
 uv run ask-or-act report runs/<a> runs/<b> ...     # M5 static HTML report -> reports/report.html

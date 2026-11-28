@@ -1,5 +1,7 @@
 import subprocess
 import sys
+import tomllib
+from pathlib import Path
 
 import pytest
 
@@ -8,7 +10,9 @@ from ask_or_act.cli import main
 
 
 def test_version_is_set() -> None:
-    assert __version__ == "0.0.1"
+    # The installed metadata matches pyproject.toml (run `uv sync` after a version bump).
+    pyproject = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())
+    assert __version__ == pyproject["project"]["version"]
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:

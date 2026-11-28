@@ -15,6 +15,7 @@ FILES = [
     ROOT / "action.yml",
     ROOT / ".github" / "workflows" / "gate.yml",
     ROOT / ".github" / "workflows" / "ci.yml",
+    ROOT / ".github" / "workflows" / "release.yml",
     ROOT / "examples" / "github" / "gate.yml",
 ]
 
@@ -72,3 +73,65 @@ def test_the_comment_skips_forks_and_edits_its_own_comment() -> None:
     assert "github.event.pull_request.head.repo.full_name == github.repository" in text
     assert f'startswith("{MARKER}")' in text
     assert "--no-record" in text  # CI never appends to the changelog
+
+
+RELEASE = ROOT / ".github" / "workflows" / "release.yml"
+
+
+def jobs(text: str) -> dict[str, str]:
+    """Each job's block of lines under `jobs:` (job names are indented two spaces)."""
+    body = text.split("\njobs:\n", 1)[1]
+    out: dict[str, str] = {}
+    name = None
+    for line in body.splitlines():
+        m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if m:
+            name = m.group(1)
+            out[name] = ""
+        elif name:
+            out[name] += line + "\n"
+    return out
+
+
+def test_release_publishes_by_trusted_publishing_only() -> None:
+    text = RELEASE.read_text()
+    code = "\n".join(line.split("#")[0] for line in text.splitlines())
+    assert re.search(r"^permissions:\n  contents: read\n", text, re.MULTILINE)
+    assert "secrets." not in code
+    assert "password:" not in code
+    assert "on:\n  push:\n    tags:" in text  # tags only: no branch or PR can publish
+    for name, block in jobs(text).items():
+        publishes = "pypa/gh-action-pypi-publish@" in block
+        assert publishes == ("id-token: write" in block), name  # OIDC only where it uploads
+        if publishes:
+            # Each upload waits in a protected environment for the author's approval.
+            assert re.search(r"environment:\n\s+name: (testpypi|pypi)\n", block), name
+
+
+def test_release_order_and_rc_guard() -> None:
+    j = jobs(RELEASE.read_text())
+    assert list(j) == ["build", "smoke", "testpypi", "testpypi-smoke", "pypi"]
+    assert "needs: build" in j["smoke"]
+    assert "needs: smoke" in j["testpypi"]
+    assert "needs: testpypi\n" in j["testpypi-smoke"]
+    assert "needs: testpypi-smoke" in j["pypi"]
+    assert "if: ${{ !contains(github.ref_name, 'rc') }}" in j["pypi"]
+    assert "repository-url: https://test.pypi.org/legacy/" in j["testpypi"]
+    assert "repository-url" not in j["pypi"]
+    assert "name: pypi\n" in j["pypi"]
+    assert "name: testpypi\n" in j["testpypi"]
+
+
+def test_release_checkouts_keep_no_credentials() -> None:
+    blocks = RELEASE.read_text().split("actions/checkout@")[1:]
+    assert blocks
+    for block in blocks:
+        assert "persist-credentials: false" in block.split("- uses:")[0]
+
+
+def test_release_installs_from_testpypi_without_its_dependencies() -> None:
+    smoke = jobs(RELEASE.read_text())["testpypi-smoke"]
+    assert "--no-deps" in smoke
+    assert "--index-url https://test.pypi.org/simple/" in smoke
+    assert "smoke_installed.py" in smoke
+    assert "diff built.txt served.txt" in smoke
