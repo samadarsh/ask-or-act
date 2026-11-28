@@ -8,6 +8,7 @@ scripts/smoke_installed.py checks the same on a real installed wheel.
 
 import ast
 import importlib.util
+import re
 import tomllib
 from pathlib import Path
 
@@ -79,3 +80,17 @@ def test_metadata() -> None:
     assert project["license"] == "MIT"
     for url in project["urls"].values():
         assert url.startswith("https://github.com/samadarsh/ask-or-act")
+
+
+REPO = "https://github.com/samadarsh/ask-or-act/blob/main/"
+
+
+def test_readme_links_are_absolute_and_point_at_real_files() -> None:
+    # The README is the PyPI project page, where a relative link leads nowhere.
+    links = re.findall(r"\]\(([^)\s]+)\)", (ROOT / "README.md").read_text())
+    assert links
+    for link in links:
+        assert link.startswith("https://"), link
+        if link.startswith(REPO):
+            path = link.removeprefix(REPO).split("#")[0]
+            assert (ROOT / path).is_file(), link

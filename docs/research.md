@@ -66,7 +66,8 @@ NeurIPS 2024 workshop: Statistical Frontiers in LLMs and Foundation Models.
 **What we take**
 - Self-consistency as a confidence signal.
 - Conformal risk control as a second guarantee method, next to Trust or Escalate.
-  Comparing the two is a study result in its own right.
+  Comparing the two is a study result in its own right. Not in 1.0: see
+  docs/guarantees.md, "Next pieces".
 
 ### 2b. When Can Conformal Risk Control Certify LLM Outputs? Bounds, Impossibility, and Adaptation for Structured Generation
 

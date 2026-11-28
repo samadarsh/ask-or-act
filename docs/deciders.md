@@ -16,7 +16,7 @@ added.
 |---|---|---|---|---|
 | `majority` | most common training label | native (training frequency) | $0 | n/a |
 | `classic` | TF-IDF + logistic regression (MT-Bench: answer-length model), temperature-scaled | native (calibrated probabilities) | $0 | n/a |
-| `groq` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-safeguard-20b` | verbalized, self_consistency (temperature and/or prompt variation) | free tier ($0); list price recorded | ✅ 120b, qwen, safeguard (2026-11-20); 20b not yet |
+| `groq` | `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-safeguard-20b` | verbalized, self_consistency (temperature and/or prompt variation) | free tier ($0); list price recorded | ✅ 120b, qwen, safeguard (2026-11-20); 20b (2026-11-21, pilot) |
 | `gemini_decisions` | `gemini-decision-1` | native per-option probabilities; `p_other` | paid | ❌ no key |
 | `gemini` | `gemini-3.5-flash-lite`, `gemini-3.8-flash` | verbalized, token_logprob*, verbalized_logprob*, self_consistency | paid | ❌ no key |
 | `openai` | `gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.2-sol` | verbalized, token_logprob*, verbalized_logprob*, self_consistency | paid | ❌ no key |

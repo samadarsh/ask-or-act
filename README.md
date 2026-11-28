@@ -4,28 +4,34 @@
 
 **Tells you when an AI's decisions can be trusted, and when to escalate to a human.**
 
-AI systems increasingly make small, consequential decisions: which model to route a
-query to, whether a message is safe, which of two answers is better, whether an agent
-should *act*, *ask* a clarifying question, or *escalate*. `ask-or-act` is an open-source
-Python toolkit that evaluates and calibrates those decisions.
+AI systems make many small, consequential decisions: which team a ticket goes to,
+whether a message is safe, which of two answers is better, whether an agent should
+*act*, *ask* a clarifying question, or *escalate*. `ask-or-act` takes a file of those
+decisions with the model's confidence and a human label, and tells you:
 
-> **Status:** milestones 0–6 work: data, core, metrics, deciders, guaranteed thresholds,
-> judge mode, the HTML report and the "bring your own predictions" CLI, including the CI
-> `gate` and its decision changelog. The benchmark study (milestone 7) is running.
+- **how good the decisions are:** accuracy, calibration (ECE, Brier, reliability
+  diagrams), selective prediction (risk–coverage) and agreement with humans (Cohen's κ),
+  each with a bootstrap confidence interval;
+- **when to act without a human:** a confidence threshold that comes with a
+  finite-sample guarantee on the error rate, or a plain statement that your target
+  can't be met;
+- **whether a change made things worse:** paired tests of two models on the same ids,
+  and a CI gate that fails only when the difference is beyond noise.
 
-## What it will do
+**[Try it in your browser](https://samadarsh.github.io/ask-or-act/)**: the real package
+runs in the page with Pyodide, on example data or your own file. Nothing is uploaded.
 
-- **Compare deciders.** Decision models (e.g. the Gemini Decisions API), prompted
-  LLMs, and a classic ML baseline, all on the same data.
-- **Measure what matters.** These include accuracy, calibration (ECE, Brier,
-  reliability diagrams), selective prediction (risk–coverage curves) and agreement
-  with humans (Cohen's κ with confidence intervals). They also include cost and
-  latency, each against simple baselines.
-- **Recommend thresholds with guarantees.** It picks act / ask / escalate thresholds
-  that come with finite-sample statistical guarantees, using Trust or Escalate and
-  conformal risk control. It also says when no threshold can meet your target.
-- **Gate CI.** It fails a build when a decider regresses, and keeps a changelog of
-  every decision about decisions.
+> **Status:** 1.0.0 is published to PyPI once the benchmark study's results are in.
+> Release candidates are on [TestPyPI](https://test.pypi.org/project/ask-or-act/).
+
+## Install
+
+```sh
+pip install ask-or-act       # or: uv tool install ask-or-act
+ask-or-act demo
+```
+
+Python 3.12 or newer. The only required dependency is numpy.
 
 ## Bring your own predictions
 
@@ -36,6 +42,7 @@ Optionally add `options`, `split` and `group`.
 New here? `ask-or-act demo` writes a synthetic example file (an overconfident
 support-ticket router; no text, no download) and its HTML report into a new folder in
 about a second, and prints what the other commands say about it.
+`--overconfidence -1…3` changes how miscalibrated the simulated model is.
 
 ```sh
 ask-or-act demo                         # example data + report in ./ask-or-act-demo/
@@ -46,18 +53,38 @@ ask-or-act compare a.csv b.csv          # is B better than A? paired tests, same
 ask-or-act report preds.csv -o r.html   # one HTML page: summary, charts, thresholds
 ```
 
-`check` reports every problem at once, with line numbers and the flag that fixes it.
-For example, it suggests `--confidence-scale percent` for 0–100 scores, and
-`--confidence-of positive` for P(positive class). Every command prints a short summary,
-or one JSON document with `--json`. The same functions are a Python API
-(`aoa.find_thresholds`, `aoa.evaluate`, `aoa.compare`, `aoa.write_report`).
-[docs/cli-design.md](docs/cli-design.md) has the design.
+- **`check`** reports every problem at once, with line numbers and the flag that fixes
+  it. For example, it suggests `--confidence-scale percent` for 0–100 scores, and
+  `--confidence-of positive` for P(positive class).
+- **`thresholds`** uses fixed-sequence testing from Trust or Escalate
+  ([arXiv 2407.18370](https://arxiv.org/abs/2407.18370)) on a calibration half and
+  reports the result on a held-out test half. It also gives a minimum-abstention floor
+  ([arXiv 2606.29054](https://arxiv.org/abs/2606.29054)): when the target risk can't be
+  reached without abstaining at least some fraction of the time, it says so up front.
+- **`compare`** uses exact McNemar for accuracy and a centered paired bootstrap for
+  the rest, Holm-corrected. Its calibration comparison is accuracy-controlled (ACE,
+  [arXiv 2606.30814](https://arxiv.org/abs/2606.30814)), because raw ECE rewards a more
+  accurate model.
+
+Every command prints a short summary, or one JSON document with `--json`. The same
+functions are a Python API:
+
+```python
+import ask_or_act as aoa
+
+th = aoa.find_thresholds("preds.csv", alpha=0.10, delta=0.10)
+print(th.summary())  # "Act when confidence ≥ 0.87; ask a human below. ..."
+```
+
+[docs/cli-design.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/cli-design.md)
+has the full design, and
+[docs/guarantees.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/guarantees.md)
+states exactly what the guarantee promises and assumes.
 
 **Runs locally.** The analysis commands (`check`, `thresholds`, `metrics`, `compare`,
-`report`, `demo`, `gate`, `changelog`) make no network connections and send no telemetry, and the report page loads
-nothing from elsewhere. A test enforces this
-(`tests/test_local_only.py`). Only `run` calls model APIs, and only when you approve
-the cost.
+`report`, `demo`, `gate`, `changelog`) make no network connections and send no
+telemetry, and the report page loads nothing from elsewhere. A test enforces this.
+Only `run` calls model APIs, and only after you approve the cost.
 
 ## Gate CI on your AI's decisions
 
@@ -77,7 +104,8 @@ ask-or-act changelog --last 5      # what changed, what you expected, what happe
 - **Tolerances** default to 1 point of accuracy, 0.02 of calibration and 5 points of
   coverage. The policy lives in `ask-or-act.toml`, next to your code.
 - **The false-FAIL rate is measured.** When nothing changed it is at most 5%, and 1.0%
-  in a simulation with the defaults ([docs/gate-simulation.md](docs/gate-simulation.md)).
+  in a simulation with the defaults
+  ([docs/gate-simulation.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate-simulation.md)).
 - **The decision changelog** records the expected effect *before* the run and checks it
   against what happened. Reruns don't get a second guess.
 - **On GitHub,** a composite Action comments the result on the pull request:
@@ -90,41 +118,49 @@ ask-or-act changelog --last 5      # what changed, what you expected, what happe
     new: predictions.csv
 ```
 
-[docs/gate.md](docs/gate.md) covers what the gate promises and how to set up CI. A full
-workflow to copy is in [examples/github/gate.yml](examples/github/gate.yml).
+[docs/gate.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate.md) covers
+what the gate promises and how to set up CI. A full workflow to copy is in
+[examples/github/gate.yml](https://github.com/samadarsh/ask-or-act/blob/main/examples/github/gate.yml).
 
-See [docs/research.md](docs/research.md) for the papers this builds on and
-[docs/datasets.md](docs/datasets.md) for the benchmark datasets.
+## Benchmark study
 
-## Roadmap
+The repository also runs and evaluates models itself (`ask-or-act run`, `study`,
+`judge`). The 1.0 study used four open-weight LLMs on Groq's free tier (gpt-oss-120b,
+gpt-oss-20b, gpt-oss-safeguard-20b and qwen3.8-27b), a classic ML baseline (TF-IDF +
+logistic regression; answer lengths on MT-Bench) and a majority baseline, on three
+tasks:
 
-| # | Milestone |
-|---|-----------|
-| 0 | Setup and data |
-| 1 | Core |
-| 2 | Metrics |
-| 3 | Deciders |
-| 3b | Guaranteed thresholds |
-| 4 | Judge mode |
-| 5 | Reports and CLI |
-| 6 | CI gate and changelog |
-| 7 | Benchmark study |
-| 8 | Release |
+- **Banking77:** routing a banking query to one of 77 intents;
+- **Aegis 2.0:** safe / unsafe content classification, human-labelled rows only (the
+  repository never shows its text, only ids);
+- **MT-Bench human judgments:** LLM-as-a-judge, against expert votes.
+
+Confidence comes from verbalized scores and from self-consistency over 3 samples. The
+questions, tests, multiple-comparison corrections and targets were pre-registered
+before the main analysis; the few exceptions are disclosed in
+[docs/analysis-plan.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/analysis-plan.md).
+How the study ran is in
+[docs/study.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/study.md).
+
+<!-- STUDY RESULTS PLACEHOLDER (M8d): replace this block with a short summary of
+     docs/results.md once scripts/analyze_study.py has run from the analysis-v1 tag.
+     Report every primary result in plan order, nulls included. -->
+> **Results: pending.** The study runs are still being collected. The pre-registered
+> analysis runs once, after every run is complete, and its unedited output goes to
+> `docs/results.md`.
 
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12+ is fetched automatically.
 
 ```sh
-uv sync                 # create .venv and install everything
-uv run pytest           # tests
+uv sync --all-extras    # create .venv with every optional extra
+uv run pytest           # tests (no network)
 uv run ruff check       # lint
 uv run ruff format      # format
 uv run mypy             # type check (strict)
-uv run ask-or-act --version
 
-# Run a (free) fake decider over the Banking77 sample:
-uv sync --all-extras
+# A free fake decider over the Banking77 sample, then its metrics:
 uv run ask-or-act run configs/fake-banking77.toml --dry-run   # plan + cost estimate only
 uv run ask-or-act run configs/fake-banking77.toml             # saved under runs/
 uv run ask-or-act metrics runs/<run-id>                       # metrics with 95% CIs
@@ -136,12 +172,22 @@ uv run --env-file .env ask-or-act run configs/smoke/groq-gpt-oss-120b-banking77.
 uv run --env-file .env ask-or-act run configs/smoke/groq-gpt-oss-120b-banking77.toml --yes
 ```
 
-Deciders, signals, prices and free-tier limits are described in
-[docs/deciders.md](docs/deciders.md). On a free tier, a run that hits the daily limit
-stops cleanly. Re-running it later resumes from the cache.
+Optional extras: `providers` (HTTP for the model adapters), `classic` (scikit-learn,
+for the classic baseline) and `data` (Hugging Face downloads). Deciders, confidence
+signals, prices and free-tier limits are in
+[docs/deciders.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/deciders.md).
+Adapters for Gemini, OpenAI and the Gemini Decisions API exist and are tested on
+recorded responses only; the study didn't use them. On a free tier, a run that hits
+the daily limit stops cleanly, and re-running it later resumes from the cache.
 
-CI runs all of these on Python 3.12, 3.13 and 3.14.
+CI runs lint, format, type checks and tests on Python 3.12, 3.13 and 3.14. The papers
+this builds on are in
+[docs/research.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/research.md),
+the datasets in
+[docs/datasets.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/datasets.md),
+and the release history in
+[CHANGELOG.md](https://github.com/samadarsh/ask-or-act/blob/main/CHANGELOG.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/samadarsh/ask-or-act/blob/main/LICENSE).
