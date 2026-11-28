@@ -194,6 +194,12 @@ pin carries only what the study job needs, not later analysis work on `main`.
   00:00 UTC that doesn't exist. Under it, a catch-up between 05:30 and 10:00 local
   skipped that day's 10:00 run and moved the job to ~05:30 for good. Now a run is due
   when none has started since the last 10:00 slot. Same exclusions as study-v2.
+- `analysis-v1` (182cde3, 2026-11-28 UTC): the analysis pin, on `main`, not on the
+  `study` branch. It is `scripts/analyze_study.py` and `study_analysis.py` as
+  pre-registered (docs/analysis-plan.md, frozen dc2ea31, Amendments 1 and 2). The final
+  analysis runs once from this tag, in its own worktree (`~/Developer/ask-or-act-analysis`,
+  with `runs/` symlinked like the study's), whatever lands on `main` later. Not before
+  every config in `configs/study/schedule.toml` has a completed run.
 
 ## Approved schedule (2026-11-21 UTC; measured tokens, 90% of each model's limits)
 
