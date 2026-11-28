@@ -116,3 +116,65 @@ def test_demo_runs_in_under_30_seconds(tmp_path: Path) -> None:
     elapsed = time.perf_counter() - start
     assert r.returncode == 0, r.stderr
     assert elapsed < 30, f"demo took {elapsed:.1f} s"
+
+
+def _csv_sha(rows: list[dict[str, str]]) -> str:
+    import hashlib
+    import io
+
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(rows[0]), lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return hashlib.sha256(buf.getvalue().encode()).hexdigest()
+
+
+def test_the_default_data_is_unchanged_by_the_knob() -> None:
+    # Hashes of the demo data from before --overconfidence existed (1.0.0rc1).
+    assert _csv_sha(demo.rows()) == (
+        "e0055f7ebdc8b0684e2e82bdffa7a47a3c71f05dc18c9d0c1dd3c11117a06fc5"
+    )
+    assert _csv_sha(demo.rows(7)) == (
+        "63467b2c0ee89d3597354028ee062d9baac671b3b3679af12a5a7c2255f6d16f"
+    )
+    assert demo.rows(0, 1.0) == demo.rows()
+
+
+@pytest.mark.parametrize("k", [-1.0, 0.0, 2.0, 3.0])
+def test_the_knob_changes_only_the_confidences(k: float) -> None:
+    base, other = demo.rows(), demo.rows(0, k)
+    for a, b in zip(base, other, strict=True):
+        assert {**a, "confidence": ""} == {**b, "confidence": ""}
+    assert any(a["confidence"] != b["confidence"] for a, b in zip(base, other, strict=True))
+
+
+def test_the_knob_moves_calibration_not_accuracy(capsys: pytest.CaptureFixture[str]) -> None:
+    said = {}
+    for k in ("0", "1", "-1"):
+        assert main(["demo", "--overconfidence", k, "--dir", f"d{k}", "--color", "never"]) == 0
+        said[k] = _words(capsys.readouterr().out)
+    assert "generated from seed 0; no download" in said["1"]  # default text unchanged
+    assert "generated from seed 0, overconfidence 0; no download" in said["0"]
+    assert "Calibration: no clear miscalibration" in said["0"]
+    assert "confidence overstates accuracy" in said["1"]
+    assert "confidence understates accuracy" in said["-1"]
+    for text in said.values():
+        assert "Accuracy 82.3%" in text
+
+
+def test_seed_flag(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["demo", "--seed", "7", "-q"]) == 0
+    capsys.readouterr()
+    with (Path("ask-or-act-demo") / demo.FILE_NAME).open(encoding="utf-8") as f:
+        assert list(csv.DictReader(f)) == demo.rows(7)
+
+
+@pytest.mark.parametrize("bad", ["5", "-1.5", "nan", "inf", "lots"])
+def test_overconfidence_out_of_range(bad: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["demo", f"--overconfidence={bad}"])
+    assert exc.value.code == 2
+    assert "--overconfidence" in capsys.readouterr().err
+    assert not Path("ask-or-act-demo").exists()
+    with pytest.raises(ValueError, match="overconfidence"):
+        demo.rows(0, 3.5)

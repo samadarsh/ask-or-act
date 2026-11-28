@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 
 SEED = 0
+OVERCONFIDENCE = 1.0  # the default model (see rows)
+OVERCONFIDENCE_RANGE = (-1.0, 3.0)
 N_LABELLED = 2000  # tickets a human has also labelled
 N_NEW = 500  # recent tickets nobody has labelled yet
 FILE_NAME = "support-tickets.csv"
@@ -34,7 +36,7 @@ INTENTS = (
 )
 
 
-def rows(seed: int = SEED) -> list[dict[str, str]]:
+def rows(seed: int = SEED, overconfidence: float = OVERCONFIDENCE) -> list[dict[str, str]]:
     """The demo's predictions, one dict per ticket.
 
     Each ticket has a chance ``p`` that the model routes it correctly, drawn from
@@ -43,12 +45,22 @@ def rows(seed: int = SEED) -> list[dict[str, str]]:
     little noise. So confidence overstates accuracy by about 8 points on average, most
     in the middle of the range, while the most confident tickets are still mostly right.
     The confidences are spread out (no pile-up at one value), as a real model's are.
+
+    ``overconfidence`` (k) scales that push: logit(conf) = (1 + 0.3k)·logit(p) + 0.4k
+    plus the same noise. k = 1 is the default above; k = 0 is close to calibrated (only
+    the noise remains); k < 0 is underconfident; k = 2 is twice as overconfident. Only
+    the confidences change with k: the same seed gives the same tickets, the same
+    answers and the same accuracy, so the effect of miscalibration alone is visible.
     """
+    if not OVERCONFIDENCE_RANGE[0] <= overconfidence <= OVERCONFIDENCE_RANGE[1]:
+        lo, hi = OVERCONFIDENCE_RANGE
+        raise ValueError(f"overconfidence must be in [{lo}, {hi}], got {overconfidence}")
     rng = np.random.default_rng(seed)
     n = N_LABELLED + N_NEW
     p = np.clip(rng.beta(5.0, 1.0, n), 0.02, 0.995)
     correct = rng.uniform(size=n) < p
-    z = 1.3 * np.log(p / (1 - p)) + 0.4 + rng.normal(0.0, 0.25, n)
+    k = overconfidence
+    z = (1 + 0.3 * k) * np.log(p / (1 - p)) + 0.4 * k + rng.normal(0.0, 0.25, n)
     conf = np.clip(1 / (1 + np.exp(-z)), 0.13, 0.999)
     gold = rng.choice(INTENTS, n)
     out = []
@@ -80,9 +92,9 @@ def new_folder(base: Path) -> Path:
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-def write_data(folder: Path, seed: int = SEED) -> Path:
+def write_data(folder: Path, seed: int = SEED, overconfidence: float = OVERCONFIDENCE) -> Path:
     path = folder / FILE_NAME
-    data = rows(seed)
+    data = rows(seed, overconfidence)
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(data[0]), lineterminator="\n")
         w.writeheader()

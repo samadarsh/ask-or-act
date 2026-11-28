@@ -8,6 +8,7 @@ locally and make no network connection. The benchmark commands (``run``, ``study
 import argparse
 import difflib
 import json
+import math
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -64,6 +65,19 @@ def _unit_interval(text: str) -> float:
     if not 0.0 < v < 1.0:
         raise argparse.ArgumentTypeError(f"must be between 0 and 1, exclusive; got {text}")
     return v
+
+
+def _overconfidence(text: str) -> float:
+    from ask_or_act import demo
+
+    lo, hi = demo.OVERCONFIDENCE_RANGE
+    try:
+        k = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not (math.isfinite(k) and lo <= k <= hi):
+        raise argparse.ArgumentTypeError(f"must be from {lo:g} to {hi:g}, got {text}")
+    return k
 
 
 def _output_flags() -> argparse.ArgumentParser:
@@ -581,6 +595,16 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("ask-or-act-demo"),
         help="folder to create (default ask-or-act-demo; never overwritten: -2, -3, ... if it "
         "exists)",
+    )
+    dem.add_argument("--seed", type=int, default=0, help="seed for the generated tickets (0)")
+    dem.add_argument(
+        "--overconfidence",
+        type=_overconfidence,
+        default=1.0,
+        metavar="K",
+        help="how overconfident the simulated model is: 1 (default) about 8 points, "
+        "0 close to calibrated, below 0 underconfident; from -1 to 3. Changes only the "
+        "confidences, not the answers",
     )
     dem.add_argument("-q", "--quiet", action="store_true", help="only the saved lines")
     dem.add_argument(
@@ -1118,8 +1142,11 @@ def _run_demo(args: argparse.Namespace) -> int:
 
     out = _Out(args)
     folder = demo.new_folder(args.dir)
-    data = demo.write_data(folder)
+    data = demo.write_data(folder, args.seed, args.overconfidence)
     n = demo.N_LABELLED + demo.N_NEW
+    how = f"seed {args.seed}"
+    if args.overconfidence != demo.OVERCONFIDENCE:
+        how += f", overconfidence {args.overconfidence:g}"
     if args.quiet:
         print(f"saved: {data}")
     else:
@@ -1127,7 +1154,7 @@ def _run_demo(args: argparse.Namespace) -> int:
             summaries.wrap(
                 f"Wrote {data}: {n:,} synthetic predictions from a support-ticket router "
                 f"({demo.N_LABELLED:,} with a human label, {demo.N_NEW:,} new tickets without "
-                f"one). Ids, labels and scores only, generated from seed {demo.SEED}; no download."
+                f"one). Ids, labels and scores only, generated from {how}; no download."
             )
         )
     table = api.load(data).table  # its one warning (the unlabelled rows) is said above

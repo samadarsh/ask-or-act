@@ -26,14 +26,15 @@ The first release. It will be tagged once the benchmark study's results are in;
     centered paired bootstrap for the rest, Holm-corrected, plus accuracy-controlled
     calibration views (ACE, arXiv 2606.30814).
   - `report` writes one self-contained HTML page for one to three files.
-  - `demo` writes an example file and report, so there is something to look at first.
+  - `demo` writes an example file and report, so there is something to look at first;
+    `--overconfidence` and `--seed` change the simulated model.
 - **A CI gate** (`gate`, and a GitHub Action in `action.yml`) that fails only when a
   new model is worse than the baseline beyond noise, and a **decision changelog**
   (`changelog`) that records the expected effect of a change before the run.
 - **Benchmark tooling:** a `Decider` protocol with a cached, budgeted, rate-limited
   runner; adapters for a decision model (the Gemini Decisions API) and prompted LLMs
-  (Gemini, OpenAI, Groq); a majority-class baseline; verbalized, logprob and self-consistency confidence signals; a classic ML
-  baseline; judge mode for LLM-as-a-judge against human labels (MT-Bench); and the
+  (Gemini, OpenAI, Groq); a majority-class baseline; verbalized, logprob and
+  self-consistency confidence signals; a classic ML baseline; judge mode for LLM-as-a-judge against human labels (MT-Bench); and the
   `run`, `study`, `data`, `judge` and `audit-redaction` commands.
 
 [1.0.0]: https://github.com/samadarsh/ask-or-act/releases/tag/v1.0.0

@@ -749,6 +749,12 @@ checks it). The report is `report` on the same file, titled as the demo.
   for most users' files.
 - It never overwrites an existing folder: if one exists, the demo writes
   `ask-or-act-demo-2/` (then `-3`, …). `--dir` picks another name.
+- `--overconfidence K` (from -1 to 3; default 1) scales the push above:
+  logit(conf) = (1 + 0.3K)·logit(p) + 0.4K, plus the same noise. K = 0 is close to
+  calibrated, K < 0 underconfident. Only the confidences change: the same seed gives
+  the same tickets, answers and accuracy, so the effect of miscalibration alone shows.
+  `--seed` changes the tickets. With the defaults the data is byte-identical to
+  1.0.0rc1 (a test pins its hash).
 - The 30-second budget is a CI test. The demo takes about 1 s with the full 2,000
   bootstrap resamples, so it doesn't lower them.
 
