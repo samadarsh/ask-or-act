@@ -35,7 +35,7 @@ def test_two_runs_compare(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     b = make_run(tmp_path, "b", "overconfident")
     out_file = tmp_path / "cmp.json"
     assert main(["metrics", str(a), str(b), "--n-boot", "100", "--out", str(out_file)]) == 0
-    assert "accuracy-controlled calibration" in capsys.readouterr().out
+    assert "calibration is tested as excess_ece" in capsys.readouterr().out
     data = json.loads(out_file.read_text())
     assert data["comparison"]["mcnemar"]["p_value"] == 1.0
     assert "DA" in data["comparison"]["ace"]["views"]

@@ -24,9 +24,19 @@ ERROR_CODES_BY_TOPIC = {
 }
 
 
+# A command's schema version goes up when a field is removed or changes meaning (§5.2).
+# compare and gate v2 (1.0.0rc3): calibration verdicts are the excess-ECE gap, not the
+# ACE DA view (CHANGELOG.md, "Changed since 1.0.0rc2").
+SCHEMA_VERSIONS = {"compare": 2, "gate": 2}
+
+
+def schema(command: str) -> str:
+    return f"ask-or-act/{command}/v{SCHEMA_VERSIONS.get(command, 1)}"
+
+
 def envelope(command: str, result: JSON, warnings: list[JSON], input_: JSON) -> dict[str, JSON]:
     return {
-        "schema": f"ask-or-act/{command}/v1",
+        "schema": schema(command),
         "version": __version__,
         "input": input_,
         "result": result,

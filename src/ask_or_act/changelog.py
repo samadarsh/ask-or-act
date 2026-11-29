@@ -39,6 +39,11 @@ from ask_or_act.gate import Expectation, GateResult
 SCHEMA = "ask-or-act/changelog/v1"
 DEFAULT_PATH = Path("ask-or-act-changelog.jsonl")
 
+# Gate entries from before 1.0.0rc3 have no ``observed.calibration.detail``: their
+# calibration numbers are the ACE DA view, not excess ECE. They are shown with this
+# label and never compared with entries that use another measure.
+CAL_BEFORE_RC3 = "ace_da (before rc3)"
+
 
 class ChangelogError(ValueError):
     """An unreadable changelog (CLI exit 6) or a conflicting request (exit 2)."""
@@ -113,6 +118,34 @@ def append(path: Path, entry: Mapping[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False, sort_keys=False) + "\n")
+
+
+def calibration_measure(entry: Mapping[str, Any]) -> str | None:
+    """The measure behind a gate entry's calibration numbers (None: not a gate entry,
+    or no calibration check)."""
+    if entry.get("kind") != "gate":
+        return None
+    cal = (entry.get("observed") or {}).get("calibration")
+    if not isinstance(cal, Mapping):
+        return None
+    detail = cal.get("detail")
+    measure = detail.get("measure") if isinstance(detail, Mapping) else None
+    return str(measure) if measure else CAL_BEFORE_RC3
+
+
+def _measure_change(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, str] | None:
+    ma, mb = calibration_measure(a), calibration_measure(b)
+    if ma is None or mb is None or ma == mb:
+        return None
+    return {"before": ma, "now": mb}
+
+
+def measure_changed(entry: Mapping[str, Any]) -> tuple[str, str] | None:
+    """(first run's measure, this run's) when a rerun's calibration measure changed."""
+    moved = (entry.get("measure_changed") or {}).get("calibration")
+    if not isinstance(moved, Mapping):
+        return None
+    return str(moved["before"]), str(moved["now"])
 
 
 def open_expectation(entries: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
@@ -195,6 +228,7 @@ def gate_entry(
                 "low": c.low,
                 "high": c.high,
                 "p_holm": c.p_holm,
+                **({"detail": dict(c.detail)} if c.detail is not None else {}),
             }
             for c in result.checks
         },
@@ -209,10 +243,16 @@ def gate_entry(
         ],
         "gate": "pass" if result.passed else "fail",
         "rerun_of": None,
+        # a rerun whose first run used another calibration measure: not compared
+        "measure_changed": None,
     }
     first = next((e for e in entries if e.get("kind") == "gate" and _key(e) == _key(body)), None)
     if first is not None:
         body["rerun_of"] = first.get("rerun_of") or first["id"]
+        root = next((e for e in entries if e.get("id") == body["rerun_of"]), first)
+        moved = _measure_change(root, body)
+        if moved is not None:
+            body["measure_changed"] = {"calibration": moved}
     from ask_or_act.metrics.report import to_jsonable
 
     plain: dict[str, JSON] = to_jsonable(body)
@@ -248,7 +288,16 @@ def render(entries: Sequence[Mapping[str, Any]], last: int | None = None) -> str
     if not shown:
         return "The changelog is empty. ask-or-act gate appends an entry on every run."
     blocks = []
+    measure: str | None = None  # the calibration measure of the previous gate entry shown
     for e in shown:
+        m = calibration_measure(e)
+        if m is not None:
+            if measure is not None and m != measure:
+                blocks.append(
+                    f"— calibration measure changed: {measure} → {m}. Calibration numbers "
+                    "above and below this line are not comparable. —"
+                )
+            measure = m
         commit = e.get("commit") or "no commit"
         dirty = " + uncommitted changes" if e.get("dirty") else ""
         if e.get("kind") == "expectation":
@@ -283,12 +332,20 @@ def render(entries: Sequence[Mapping[str, Any]], last: int | None = None) -> str
             )
             if e.get("expected") and first is not None and first.get("expected") != e["expected"]:
                 lines.append("  ! this rerun's expectation differs from the first run's")
+            moved = _measure_change(first, e) if first is not None else None
+            if moved is not None:
+                lines.append(
+                    f"  ! calibration measure changed since the first run ({moved['before']} "
+                    f"→ {moved['now']}): their calibration numbers are not compared"
+                )
         if e.get("verdicts"):
             lines.append(f"  expected ({_when(e)}):")
             for v in e["verdicts"]:
                 metric = str(v["text"]).split()[0].lower()
                 obs = v.get("observed")
                 shown_obs = "not computable" if obs is None else _obs(metric, float(obs))
+                if metric == "calibration" and m == CAL_BEFORE_RC3 and obs is not None:
+                    shown_obs += f" ({CAL_BEFORE_RC3})"
                 word = "held" if v.get("held") else "missed"
                 noise = ", beyond noise" if v.get("beyond_noise") else ""
                 lines.append(f"    {v['text']} → {shown_obs}: {word}{noise}")

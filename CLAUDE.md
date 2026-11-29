@@ -31,6 +31,7 @@ It then recommends act / ask / escalate thresholds with statistical guarantees.
    the exact theorem/proposition (paper, arXiv ID, version, theorem number) in a comment
    or docstring next to the code that relies on it. See `docs/research.md`.
 5. Don't download large datasets into the repo. Data goes in `data/raw/` (gitignored).
+6. No Co-Authored-By or AI attribution lines in commit messages or PR descriptions.
 
 ## Commands
 

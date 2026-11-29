@@ -39,9 +39,10 @@ def test_calibrated_vs_overconfident(name: str, n: int) -> None:
     # Same correctness by construction: no accuracy difference may be "found"...
     assert r["mcnemar"]["p_value"] == 1.0
     assert r["paired"]["accuracy"]["diff"] == 0
-    # ...but the calibration difference must be.
-    assert r["tests"]["ece_width"]["p_holm"] < 0.05
-    assert r["tests"]["ece_width"]["better"] == "A"
+    # ...but the calibration difference must be, as an excess-ECE gap.
+    assert r["tests"]["excess_ece"]["p_holm"] < 0.05
+    assert r["tests"]["excess_ece"]["better"] == "A"
+    assert "ece_width" not in r["tests"]  # raw ECE is reported, not tested
 
 
 def test_detects_real_accuracy_difference_on_banking77() -> None:

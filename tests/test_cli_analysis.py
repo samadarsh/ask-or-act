@@ -55,7 +55,8 @@ def test_json_is_one_document_and_nothing_else(capsys: pytest.CaptureFixture[str
         code, out, _ = _run(argv, capsys)
         assert code == exit_codes.OK
         doc = json.loads(out)
-        assert doc["schema"] == f"ask-or-act/{schema}/v1"
+        version = 2 if schema == "compare" else 1  # v2: excess ECE replaced the DA view
+        assert doc["schema"] == f"ask-or-act/{schema}/v{version}"
         assert doc["result"]
 
 

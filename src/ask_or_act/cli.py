@@ -206,8 +206,9 @@ examples:
   # the policy in ask-or-act.toml ([gate] table): baseline, alpha, tolerances, ...
   ask-or-act gate new.csv
 
-checks (paired on the same ids): accuracy (Tango score test), calibration (ACE gap,
-accuracy-controlled), coverage at alpha (thresholds refitted per resample), certified.
+checks (paired on the same ids): accuracy (Tango score test), calibration (excess-ECE
+gap: ECE minus its noise floor), coverage at alpha (thresholds refitted per resample),
+certified.
 A check fails only when the new file is worse by more than its tolerance beyond noise
 (one-sided tests at --level, Holm-adjusted); "inconclusive" passes unless
 --fail-on-inconclusive. Every run appends an entry to the decision changelog.
@@ -482,7 +483,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="pass/fail a new predictions file against a baseline, for CI (local, no network)",
         description="Compare a new predictions file with a saved baseline on the same ids and "
         "exit 1 only if it is worse beyond noise and beyond a tolerance: accuracy, "
-        "accuracy-controlled calibration, coverage at alpha, and certification. Appends an "
+        "calibration (excess ECE), coverage at alpha, and certification. Appends an "
         "entry to the decision changelog.",
         epilog=GATE_EPILOG,
         parents=[_input_flags(), _output_flags()],
@@ -1377,6 +1378,14 @@ def _run_gate(args: argparse.Namespace) -> int:
                 out.err.warning(
                     f"these files were gated before ({entry['rerun_of']}); that run's "
                     "expectation is the one that counts"
+                )
+            )
+        moved = changelog.measure_changed(entry)
+        if moved is not None:
+            out.say(
+                out.err.warning(
+                    f"calibration measure changed since that run ({moved[0]} → "
+                    f"{moved[1]}): its calibration numbers are not compared with this one"
                 )
             )
     if args.json:

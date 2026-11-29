@@ -550,43 +550,58 @@ class Comparison:
         pv = f"{test} p = {t['p_value']:.2g}, Holm-adjusted p = {ph:.2g}" if ph is not None else ""
         if ph is not None and ph < 0.05 and better:
             other = self.names[1] if better == self.names[0] else self.names[0]
-            what = "more accurate" if metric == "accuracy" else f"better on {label}"
+            what = {"accuracy": "more accurate", "excess_ece": "better calibrated"}.get(
+                metric, f"better on {label}"
+            )
             va, vb = (p["a"], p["b"]) if better == self.names[0] else (p["b"], p["a"])
-            vals = f"{va:.1%} vs {vb:.1%}" if metric == "accuracy" else f"{va:.3f} vs {vb:.3f}"
+            vals = (
+                f"{va:.1%} vs {vb:.1%}"
+                if metric == "accuracy"
+                else f"excess ECE {va:+.3f} vs {vb:+.3f}"
+                if metric == "excess_ece"
+                else f"{va:.3f} vs {vb:.3f}"
+            )
             return f"{better} is {what} than {other}: {vals} ({ci}; {pv})."
         return f"{label}: no clear difference ({ci}; {pv})."
 
-    def _ace_line(self) -> str | None:
-        """Calibration with accuracy controlled: the DA view (ACE, arXiv:2606.30814 v2,
-        §4.2, the paper's default), so a more accurate model can't look better
-        calibrated for that reason alone."""
-        view = self.report.get("ace", {}).get("views", {}).get("DA")
-        if not view or not view.get("available"):
-            return None
-        g = view["ece_gap"]
-        if g["estimate"] is None or g["low"] is None:
+    def _calibration_extra(self) -> str | None:
+        """Raw ECE and the noise floors behind the excess-ECE verdict (descriptive)."""
+        x = self.report["paired"].get("excess_ece")
+        if not x or x.get("ece_a") is None:
             return None
         a, b = self.names
-        head = "With accuracy controlled (ACE, DA view)"
-        gap = f"A − B {g['estimate']:+.3f} [{g['low']:+.3f}, {g['high']:+.3f}]"
-        if g["low"] > 0 or g["high"] < 0:
-            better = b if g["estimate"] > 0 else a
-            text = (
-                f"{head}, {better} is better calibrated: ECE {view['ece_a']:.3f} vs "
-                f"{view['ece_b']:.3f} ({gap})"
-            )
-        else:
-            text = f"{head}: no clear calibration difference ({gap})"
-        if g.get("reversal"):
-            text += "; this reverses the raw ECE comparison, which partly reflects accuracy"
-        return text + "."
+        return (
+            f"  Raw ECE: {a} {x['ece_a']:.3f} (noise floor {x['floor_a']:.3f}), {b} "
+            f"{x['ece_b']:.3f} (floor {x['floor_b']:.3f}). A floor is what a perfectly "
+            "calibrated model would score at this n."
+        )
+
+    def _ace_line(self) -> str | None:
+        """The ACE DA and IA gaps (arXiv:2606.30814 v2 §4.2), as diagnostics only: when
+        accuracies differ, DA penalises the more accurate model and IA favours it, even
+        when both are perfectly calibrated (metrics/excess.py). No verdict."""
+        views = self.report.get("ace", {}).get("views", {})
+        parts = []
+        for name in ("DA", "IA"):
+            v = views.get(name)
+            g = v.get("ece_gap") if v and v.get("available") else None
+            if not g or g["estimate"] is None or g["low"] is None:
+                continue
+            parts.append(f"{name} {g['estimate']:+.3f} [{g['low']:+.3f}, {g['high']:+.3f}]")
+        if not parts:
+            return None
+        return (
+            f"  ACE diagnostics, ECE gap A − B: {', '.join(parts)}. No verdict from these: "
+            "they move with any accuracy gap."
+        )
 
     def summary(self) -> str:
         a, b = self.names
-        ace_line = self._ace_line()
+        ace_line, extra = self._ace_line(), self._calibration_extra()
         out = [
             self._line("accuracy", "Accuracy", ".1f", 100.0, " points"),
-            self._line("ece_width", "calibration (ECE)", ".3f", 1.0),
+            self._line("excess_ece", "calibration (excess ECE)", ".3f", 1.0),
+            *([extra] if extra else []),
             *([ace_line] if ace_line else []),
             self._line("brier", "Brier score", ".3f", 1.0),
         ]

@@ -29,8 +29,8 @@ ask-or-act changelog --last 5        # predicted vs observed, run by run
   changelog entry. **`-o gate.md`** also writes Markdown.
 
 **Expectations.** The grammar is `METRIC LOW to HIGH [UNIT]`, `METRIC >= X` or
-`METRIC <= X`. Metrics: accuracy and coverage (in points), calibration (the ACE gap)
-and ece (raw ECE). Both are in `abs`, and lower is better. A prediction *holds* when the
+`METRIC <= X`. Metrics: accuracy and coverage (in points), calibration (the excess-ECE
+gap) and ece (raw ECE). Both are in `abs`, and lower is better. A prediction *holds* when the
 observed change is inside the range. It *missed, beyond noise* when the whole interval
 is outside it.
 
@@ -45,19 +45,32 @@ docs/cli-design.md §3.6. Fix the policy before looking at results, and date it 
 | check | what it compares | test | default tolerance |
 |---|---|---|---|
 | accuracy | test-half accuracy | Tango (1998) score test, Eq. (24)–(26), interval Eq. (33) | 1 point |
-| calibration | ECE gap under the ACE DA view (accuracy-controlled, arXiv:2606.30814 v2 §4.2) | centered paired bootstrap | 0.02 |
+| calibration | excess-ECE gap: (ECE − noise floor) for NEW minus the same for BASE, on the test half | centered paired bootstrap | 0.02 |
 | coverage | share of test rows acted on at α, each file's threshold fitted on its own calibration half | centered paired bootstrap, thresholds refitted in every resample | 5 points |
 | certified | does each file certify a threshold at α, δ? | none: a yes/no fact | none |
 
 The three paired checks test H0: "NEW is at most `tolerance` worse" one-sided at
-`level` (default 0.05), and their p-values are Holm-adjusted together.
+`level` (default 0.05), and their p-values are Holm-adjusted together. Each interval
+shown inverts its two one-sided tests exactly: its worse end is beyond the tolerance
+exactly when the unadjusted p_worse < `level`.
+
+**Why excess ECE, not the ACE DA view.** A noise floor is the mean ECE of a perfectly
+calibrated model with the same confidences and n (500 seeded simulations). Subtracting
+it removes raw ECE's finite-sample bias, which differs between models. Until
+2026-11-29 the check used the ACE DA view (arXiv:2606.30814 v2 §4.2). DA reweights
+examples by correctness and keeps the confidences, so when accuracies differ a perfectly
+calibrated model looks miscalibrated, and the more accurate one looks worse. The
+benchmark study found this before its analysis ran (docs/analysis-plan.md, Amendment
+2). In the gate simulation, a new model 4 points more accurate and just as well
+calibrated failed the DA check 23% of the time with a calibration tolerance of 0
+(docs/gate-simulation.md). `compare` still shows DA and IA, as diagnostics.
 
 ## The false-FAIL bound
 
 **The 5% bound holds when nothing changed.** If NEW and BASE come from the same model, the
 gate fails falsely at most `level` = 5% of the time in total, not 5% per check. In the
 simulation (docs/gate-simulation.md) it failed 1.0% of such runs with the default
-tolerances, and 4.2% even with every tolerance set to 0, the hardest case for the bound.
+tolerances, and 4.5% even with every tolerance set to 0, the hardest case for the bound.
 
 **At the edge of the tolerance the gate fails more often.** A NEW model that is exactly 1
 point less accurate (the default tolerance) failed the whole gate 8.2% of the time in the
@@ -97,13 +110,16 @@ makes it fail, so a pass then means every paired check was **shown** within its
 tolerance.
 
 That needs much more data than detecting a regression. In the simulation, strict mode
-failed 98.5% of runs where nothing changed, with 1,000 test rows. So in strict mode the
-gate prints how many test rows each check would need next to the actual count:
+failed 99.0% of runs where nothing changed, with 1,000 test rows. So when a check is
+inconclusive in strict mode, the gate says it's a sample-size limit and prints how many
+test rows each check would need next to the actual count:
 
 ```
-strict: test rows needed to show each check within its tolerance (approx., 80% chance
-  when nothing changed): accuracy ~15,805, calibration ~630, coverage ~49,951; this run
-  has 1,011.
+strict: accuracy and coverage are inconclusive, not shown worse. Strict mode fails a
+  check it can't show within its tolerance, and that takes many more rows than catching
+  a drop: a sample-size limit, not a bug. Test rows needed (approx., 80% chance when
+  nothing changed): accuracy ~15,805, calibration ~669, coverage ~50,356; this run has
+  1,011. Add labelled rows, widen the tolerances, or turn strict mode off.
 ```
 
 The estimate is a normal approximation. It reads the standard error off the run's own
@@ -116,7 +132,7 @@ when those numbers are below your file size, or widen the tolerances.
 Strict mode is meant for large production logs. For most teams the default mode is the
 right choice: it fails only on proven drops and reports inconclusive checks openly. With
 wider tolerances (accuracy 3 points, coverage 10 points) the same files need about
-1,757, 630 and 12,488 rows, so a log of 12,500 labelled decisions can run strict.
+1,757, 669 and 12,589 rows, so a log of 12,600 labelled decisions can run strict.
 
 ## In CI (GitHub Actions)
 
@@ -175,8 +191,9 @@ expectations recorded before the run:
 
 ## Run time
 
-About 1.7 s for two 2,000-row files with 2,000 resamples, on an Apple-silicon laptop,
-refitting both thresholds in every resample. On GitHub's runners it took about 3.4 s.
+About 1.3 s for two 2,000-row files with 2,000 resamples, on an Apple-silicon laptop,
+refitting both thresholds in every resample. On GitHub's runners it took about 3.4 s
+with the earlier DA calibration check, which recomputed DA in every resample.
 `--n-boot` trades precision for time.
 
 ## Limits

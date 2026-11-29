@@ -23,6 +23,7 @@ from ask_or_act.metrics.calibration import (
 )
 from ask_or_act.metrics.classification import LabelCodes, confusion_matrix, label_set
 from ask_or_act.metrics.data import ERROR_LABEL, IntArray, Scored, align
+from ask_or_act.metrics.excess import CAVEAT, excess_ece_gap, invert
 from ask_or_act.metrics.feasibility import min_abstention
 from ask_or_act.metrics.selective import ConfidenceLevels, n_unique, risk_coverage
 from ask_or_act.metrics.stats import (
@@ -38,15 +39,17 @@ from ask_or_act.metrics.stats import (
 )
 
 LOWER_IS_BETTER = frozenset(
-    {"ece_width", "ece_mass", "brier", "brier_multiclass", "aurc", "excess_aurc"}
+    {"ece_width", "ece_mass", "excess_ece", "brier", "brier_multiclass", "aurc", "excess_aurc"}
 )
 # Metrics in the multiple-comparison family; mean_confidence describes, it doesn't score.
+# Calibration is tested as the excess-ECE gap (metrics/excess.py). Raw ECE is reported
+# next to it, untested: its finite-sample bias differs between models with different n
+# or numbers of distinct confidences, so a raw test partly compares those.
 FAMILY = (
     "accuracy",
     "macro_f1",
     "cohen_kappa",
-    "ece_width",
-    "ece_mass",
+    "excess_ece",
     "brier",
     "brier_multiclass",
     "aurc",
@@ -234,7 +237,13 @@ def compare_report(
         level=settings.level,
         groups=groups,
     )
-    paired = {name: asdict(r) for name, r in results.items()}
+    paired: dict[str, Any] = {}
+    for name, r in results.items():
+        paired[name] = asdict(r)
+        if name == "ece_mass":
+            paired["excess_ece"] = _excess(a, b, settings, groups)
+    if "excess_ece" not in paired:
+        paired["excess_ece"] = _excess(a, b, settings, groups)
     mc = mcnemar(a.correct, b.correct)
     family = [m for m in FAMILY if m in paired]
     raw_p = [mc.p_value if m == "accuracy" else paired[m]["p_value"] for m in family]
@@ -244,7 +253,9 @@ def compare_report(
     for k, i in enumerate(usable):
         m = family[i]
         tests[m] = {
-            "test": "mcnemar_exact" if m == "accuracy" else "paired_bootstrap",
+            "test": {"accuracy": "mcnemar_exact", "excess_ece": "paired_bootstrap_excess_ece"}.get(
+                m, "paired_bootstrap"
+            ),
             "p_value": raw_p[i],
             "p_holm": adjusted[k],
             "better": _better(m, paired[m]["diff"], names),
@@ -261,6 +272,35 @@ def compare_report(
     }
 
 
+def _excess(
+    a: Scored, b: Scored, settings: Settings, groups: Sequence[str] | None
+) -> dict[str, Any]:
+    """The excess-ECE gap in the shape of the other paired entries, plus the floors."""
+    r = excess_ece_gap(
+        a,
+        b,
+        n_bins=settings.n_bins,
+        n_boot=settings.n_boot,
+        seed=settings.seed,
+        level=settings.level,
+        groups=groups,
+    )
+    return {
+        "a": r["excess_a"],
+        "b": r["excess_b"],
+        "diff": r["estimate"],
+        "low": r["low"],
+        "high": r["high"],
+        "p_value": r["p"],
+        "n_boot": r["n_boot"],
+        "ece_a": r["ece_a"],
+        "ece_b": r["ece_b"],
+        "floor_a": r["floor_a"],
+        "floor_b": r["floor_b"],
+        "interval": "inverts the centered p",
+    }
+
+
 def _better(metric: str, diff: float | None, names: Sequence[str]) -> str | None:
     if diff is None or diff == 0:
         return None
@@ -269,7 +309,9 @@ def _better(metric: str, diff: float | None, names: Sequence[str]) -> str | None
 
 
 def ace_section(a: Scored, b: Scored, settings: Settings) -> dict[str, Any]:
-    """ACE views with paired-bootstrap CIs on each gap, plus reversal flags (§5.2, E.6)."""
+    """ACE views with paired-bootstrap intervals on each gap, plus reversal flags (§5.2,
+    E.6). Diagnostics only: no verdict is drawn from them (metrics/excess.py says why).
+    Each interval inverts the gap's centered p-value (``excess.invert``)."""
     inst = ace.candidate_instances(a, b)
     point = ace.all_views(a, b, n_bins=settings.n_bins, strategy="width", inst=inst)
     boot: dict[str, dict[str, list[float]]] = {v: {"ece": [], "brier": []} for v in point}
@@ -283,8 +325,7 @@ def ace_section(a: Scored, b: Scored, settings: Settings) -> dict[str, Any]:
                 boot[name]["ece"].append(view.ece_gap)
             if view.brier_gap is not None:
                 boot[name]["brier"].append(view.brier_gap)
-    lo_q, hi_q = (1 - settings.level) / 2, 1 - (1 - settings.level) / 2
-    out: dict[str, Any] = {"recommended": "DA", "views": {}}
+    out: dict[str, Any] = {"role": "diagnostic", "caveat": CAVEAT, "views": {}}
     raw_gaps = {"ece": point["raw"].ece_gap, "brier": point["raw"].brier_gap}
     for name, view in point.items():
         entry: dict[str, Any] = {
@@ -298,11 +339,8 @@ def ace_section(a: Scored, b: Scored, settings: Settings) -> dict[str, Any]:
         }
         for metric, gap in (("ece", view.ece_gap), ("brier", view.brier_gap)):
             samples = np.array(boot[name][metric])
-            ci = (
-                (None, None)
-                if len(samples) == 0
-                else tuple(float(x) for x in np.quantile(samples, [lo_q, hi_q]))
-            )
+            inv = invert(gap, samples, settings.level)
+            ci = (inv["low"], inv["high"])
             raw_gap = raw_gaps[metric]
             reversed_ = (
                 name != "raw" and gap is not None and raw_gap is not None and gap * raw_gap < 0
@@ -430,7 +468,11 @@ def render_compare(r: Mapping[str, Any]) -> str:
     ]
     lines += [
         "",
-        "  accuracy-controlled calibration (ACE, arXiv 2606.30814; DA is the default)",
+        "  calibration is tested as excess_ece: ECE minus each side's noise floor "
+        f"(floors {_fmt(r['paired']['excess_ece']['floor_a'], 4)} and "
+        f"{_fmt(r['paired']['excess_ece']['floor_b'], 4)}); raw ECE is untested",
+        "",
+        "  ACE views (arXiv 2606.30814), " + r["ace"]["caveat"],
         f"    {'view':<5}{'ECE gap A−B':>14}  {'95% CI':<18}{'Brier gap':>11}  note",
     ]
     for name, v in r["ace"]["views"].items():

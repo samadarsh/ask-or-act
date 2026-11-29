@@ -5,9 +5,11 @@ than a tolerance, beyond statistical noise**. Both files are paired on the same 
 
 * **accuracy** on the test half: Tango's score test with the tolerance as its margin
   (metrics/tango.py; Tango 1998, Eq. (24)–(26) and (33));
-* **calibration** on the test half: the ACE gap, ECE_new − ECE_baseline under the DA
-  view, so a change in accuracy alone can't move it (ACE, arXiv:2606.30814 v2 §4.2,
-  the paper's default; metrics/ace.py). Raw ECE is shown but doesn't decide;
+* **calibration** on the test half: the excess-ECE gap, (ECE_new − floor_new) −
+  (ECE_baseline − floor_baseline), where a floor is the ECE a perfectly calibrated model
+  with the same confidences would score at this n (metrics/excess.py). A more accurate,
+  equally well calibrated model doesn't move it; the ACE DA view did, which is why it
+  isn't used (docs/analysis-plan.md, Amendment 2). Raw ECE is shown but doesn't decide;
 * **coverage at α**: each file's threshold fitted on its own calibration half (the
   fixed-sequence test, guarantees/), coverage measured on the test half;
 * **certified**: a baseline that certifies a threshold at α, δ while the new file
@@ -23,8 +25,10 @@ neither "worse" nor "within the tolerance" is *inconclusive*. It passes unless
 
 **Bootstrap (calibration and coverage).** The centered paired bootstrap that
 ``compare`` uses, one-sided and shifted by the tolerance:
-p = (1 + #{u*_b − û ≤ û + tol}) / (B + 1) for an improvement û, with the basic
-interval [2û − q_hi, 2û − q_lo], so the interval and the test agree. Test-half and
+p = (1 + #{u*_b − û ≤ û + tol}) / (B + 1) for an improvement û. The interval inverts the
+two one-sided tests exactly: it holds every θ that neither test of "change = θ" rejects
+at ``level``, so its worse end is beyond the tolerance exactly when the unadjusted
+p_worse < level (and its better end inside it exactly when p_within < level). Test-half and
 calibration-half rows are resampled separately, with the same indices for both files.
 
 **Coverage refits both thresholds in every resample** (guarantees.fixed_sequence
@@ -57,9 +61,9 @@ from ask_or_act.api import (
 )
 from ask_or_act.core.types import JSON
 from ask_or_act.guarantees.fixed_sequence import _EPS, FastFit
-from ask_or_act.metrics.ace import distribution_aligned
 from ask_or_act.metrics.calibration import ece
 from ask_or_act.metrics.data import Scored, align
+from ask_or_act.metrics.excess import floor_mean
 from ask_or_act.metrics.stats import holm, iter_resamples
 from ask_or_act.metrics.tango import paired_accuracy
 from ask_or_act.predictions import InputError, Problem
@@ -141,7 +145,7 @@ class Policy:
 METRICS = {  # metric → (unit, what the number is)
     "accuracy": ("points", "accuracy change, new − baseline, in percentage points"),
     "coverage": ("points", "coverage change at α, in percentage points"),
-    "calibration": ("abs", "accuracy-controlled ECE change (ACE gap); lower is better"),
+    "calibration": ("abs", "excess-ECE change (ECE minus its noise floor); lower is better"),
     "ece": ("abs", "raw ECE change; lower is better"),
 }
 _NUM = r"[+\-−]?(?:\d+(?:\.\d*)?|\.\d+)"
@@ -151,7 +155,7 @@ _RANGE = re.compile(
 )
 EXPECT_HELP = (
     "'<metric> <low> to <high> [points]' or '<metric> >= <x>' (also <=, ≥, ≤). Metrics: "
-    "accuracy and coverage in percentage points, calibration (ACE gap) and ece as "
+    "accuracy and coverage in percentage points, calibration (excess ECE) and ece as "
     "absolute ECE changes. Changes are new − baseline, e.g. 'accuracy +0 to +2 points', "
     "'calibration <= 0'"
 )
@@ -277,6 +281,7 @@ class Check:
     p_holm: float | None = None
     p_within: float | None = None  # one-sided p for "within the tolerance"
     test: str = ""
+    detail: Mapping[str, JSON] | None = None  # calibration: the measure, raw ECEs, floors
 
     def to_json(self) -> dict[str, JSON]:
         return {
@@ -293,6 +298,7 @@ class Check:
             "p_holm": self.p_holm,
             "p_within": self.p_within,
             "test": self.test,
+            "detail": dict(self.detail) if self.detail is not None else None,
         }
 
 
@@ -350,14 +356,26 @@ class GateResult:
         return out
 
     def rows_needed_text(self) -> str:
+        """Strict mode's line under the verdict. When a check is inconclusive it says why
+        (a sample-size limit, not a bug) and what to do, next to the rows each check needs."""
         parts = [
             f"{k} ~{v:,}" if v is not None else f"{k}: not provable (tolerance 0)"
             for k, v in self.rows_needed().items()
         ]
+        rows = f"{', '.join(parts)}; this run has {self.n_test:,}."
+        unsure = [c.name for c in self.checks if c.status == "inconclusive"]
+        if not unsure:
+            return (
+                "strict: test rows needed to show each check within its tolerance (approx., "
+                f"80% chance when nothing changed): {rows}"
+            )
+        names = " and ".join([", ".join(unsure[:-1]), unsure[-1]] if len(unsure) > 1 else unsure)
         return (
-            f"strict: test rows needed to show each check within its tolerance (approx., "
-            f"80% chance when nothing changed): {', '.join(parts)}; this run has "
-            f"{self.n_test:,}."
+            f"strict: {names} {'is' if len(unsure) == 1 else 'are'} inconclusive, not shown "
+            "worse. Strict mode fails a check it can't show within its tolerance, and that "
+            "takes many more rows than catching a drop: a sample-size limit, not a bug. Test "
+            f"rows needed (approx., 80% chance when nothing changed): {rows} Add labelled "
+            "rows, widen the tolerances, or turn strict mode off."
         )
 
     def header(self) -> str:
@@ -455,13 +473,23 @@ def _boot(
     point: float, draws: np.ndarray, tol: float, level: float
 ) -> tuple[float, float, float, float]:
     """For an improvement ``point`` (new better > 0) and its bootstrap draws:
-    (p_worse, p_within, low, high), centered and shifted by ``tol``."""
-    dev = draws - point
-    b = len(draws)
+    (p_worse, p_within, low, high), centered and shifted by ``tol``.
+
+    With dev_b = u*_b − û, the test of "change ≥ θ" has p = (1 + #{dev ≤ û − θ}) / (B + 1)
+    and the test of "change ≤ θ" has p = (1 + #{dev ≥ û − θ}) / (B + 1); p_worse and
+    p_within are these at θ = −tol. Neither rejects at ``level`` while at least k of the
+    B deviations lie on the far side, k = ⌈level·(B + 1) − 1⌉. So the interval is
+    [û − (k-th largest dev), û − (k-th smallest dev)]: it inverts both tests exactly."""
+    dev = np.sort(draws - point)
+    b = len(dev)
     p_worse = (1 + int(np.sum(dev <= point + tol + 1e-12))) / (b + 1)
     p_within = (1 + int(np.sum(dev >= point + tol - 1e-12))) / (b + 1)
-    q_lo, q_hi = np.quantile(draws, [level, 1 - level])
-    return min(1.0, p_worse), min(1.0, p_within), float(2 * point - q_hi), float(2 * point - q_lo)
+    k = math.ceil(level * (b + 1) - 1 - 1e-9)
+    if k <= 0 or k > b:
+        low, high = -math.inf, math.inf
+    else:
+        low, high = point - float(dev[b - k]) - 1e-12, point - float(dev[k - 1]) + 1e-12
+    return min(1.0, p_worse), min(1.0, p_within), low, high
 
 
 def run_gate(
@@ -490,32 +518,20 @@ def run_gate(
             "independent and is optimistic; the bootstrap checks resample whole groups"
         )
 
-    # calibration and coverage: one paired bootstrap, refitting thresholds each time
-    def da_gap(ci: np.ndarray | None) -> float | None:
-        sel = slice(None) if ci is None else ci
-        v = distribution_aligned(
-            tn.confidence[sel],
-            tn.correct[sel],
-            tb.confidence[sel],
-            tb.correct[sel],
-            p.bins,
-            "width",
-        )
-        return v.ece_gap
-
+    # calibration and coverage: one paired bootstrap, refitting thresholds each time.
+    # Calibration is the excess-ECE gap: the raw ECE gap minus the two noise floors, a
+    # fixed shift that moves the estimate, not the resampled spread (metrics/excess.py).
     def raw_gap(ci: np.ndarray | None) -> float:
         sel = slice(None) if ci is None else ci
         e_new = ece(tn.confidence[sel], tn.correct[sel], n_bins=p.bins, strategy="width")
         e_base = ece(tb.confidence[sel], tb.correct[sel], n_bins=p.bins, strategy="width")
         return float(e_new - e_base)
 
-    da_view = distribution_aligned(
-        tn.confidence, tn.correct, tb.confidence, tb.correct, p.bins, "width"
-    )
-    gap0 = da_view.ece_gap
-    if da_view.available and da_view.info.get("ess_ratio", 1.0) < 0.5:
-        warnings.append(f"calibration: {da_view.note}")
+    floor_n = floor_mean(tn.confidence, n_bins=p.bins, seed=p.seed)
+    floor_b = floor_mean(tb.confidence, n_bins=p.bins, seed=p.seed)
+    shift = floor_n - floor_b
     raw0 = raw_gap(None)
+    gap0 = raw0 - shift
     cov_n0, cov_b0 = _coverage(tn.confidence, lam_n), _coverage(tb.confidence, lam_b)
     fit_n = FastFit(
         alpha=p.alpha,
@@ -531,7 +547,6 @@ def run_gate(
         starts=lb.table.grid.starts,
         n=len(cb),
     )
-    gaps: list[float] = []
     raws: list[float] = []
     covs: list[float] = []
     cal_draws = iter_resamples(len(cn), n_boot=p.n_boot, seed=p.seed, groups=cn.groups)
@@ -541,10 +556,6 @@ def run_gate(
         lb_ = fit_b.threshold(cb.confidence[ci], cb.correct[ci])
         covs.append(_coverage(tn.confidence[ti], ln_) - _coverage(tb.confidence[ti], lb_))
         raws.append(raw_gap(ti))
-        if gap0 is not None:
-            g = da_gap(ti)
-            if g is not None:
-                gaps.append(g)
 
     checks: dict[str, Check] = {}
     # accuracy
@@ -564,30 +575,31 @@ def run_gate(
         "Tango score test (1998), Eq. (24); interval Eq. (33)",
     )
     # calibration (improvement = −gap)
-    if gap0 is None or len(gaps) < p.n_boot // 2:
-        checks["calibration"] = Check(
-            "calibration",
-            "warn",
-            f"not computable ({da_view.note or 'too few resamples with both classes'})",
-            test="ACE DA view, paired bootstrap",
-        )
-    else:
-        pw, pi, lo, hi = _boot(-gap0, -np.asarray(gaps), tol.calibration, p.level)
-        checks["calibration"] = Check(
-            "calibration",
-            "pass",
-            "",
-            float(da_view.ece_a or 0.0),
-            float(da_view.ece_b or 0.0),
-            gap0,
-            -hi,
-            -lo,
-            tol.calibration,
-            pw,
-            None,
-            pi,
-            "ACE DA view (arXiv:2606.30814 v2 §4.2), centered paired bootstrap",
-        )
+    pw, pi, lo, hi = _boot(-gap0, -(np.asarray(raws) - shift), tol.calibration, p.level)
+    e_new = ece(tn.confidence, tn.correct, n_bins=p.bins, strategy="width")
+    e_base = ece(tb.confidence, tb.correct, n_bins=p.bins, strategy="width")
+    checks["calibration"] = Check(
+        "calibration",
+        "pass",
+        "",
+        float(e_new - floor_n),
+        float(e_base - floor_b),
+        gap0,
+        -hi,
+        -lo,
+        tol.calibration,
+        pw,
+        None,
+        pi,
+        "excess-ECE gap (ECE minus each side's noise floor), centered paired bootstrap",
+        {
+            "measure": "excess_ece",
+            "ece_new": float(e_new),
+            "ece_baseline": float(e_base),
+            "floor_new": floor_n,
+            "floor_baseline": floor_b,
+        },
+    )
     # coverage
     cov0 = cov_n0 - cov_b0
     pw, pi, lo, hi = _boot(cov0, np.asarray(covs), tol.coverage, p.level)
@@ -676,7 +688,7 @@ def _text(c: Check, status: Status, p_holm: float, p: Policy) -> str:
     assert c.new is not None
     assert c.baseline is not None
     if c.name == "calibration":
-        values = f"ECE {c.new:.3f} vs {c.baseline:.3f} accuracy-controlled"
+        values = f"excess ECE {c.new:+.3f} vs {c.baseline:+.3f}"
         change = f"{c.diff:+.3f} [{c.low:+.3f}, {c.high:+.3f}]"
         tol = f"{c.tolerance:g}"
         plain = tol

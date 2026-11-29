@@ -22,7 +22,8 @@ Scenarios:
   noisier confidence (lower coverage).
 
 Results go in docs/gate-simulation.md. Run: ``uv run python scripts/gate_simulation.py``
-(about 15 minutes on 8 cores).
+(a few minutes on 8 cores); ``... gate_simulation.py WORD ...`` runs only the scenarios
+whose names contain one of the words.
 """
 
 import math
@@ -104,7 +105,19 @@ SCENARIOS = [
         tolerance=gate.Tolerances(accuracy=0.0, calibration=0.0, coverage=0.0),
     ),
     Scenario("accuracy at −1 point (the tolerance)", Model(shift=-0.01)),
+    Scenario(
+        "more accurate (+4 points), both calibrated",
+        Model(shift=0.04, noise=0.0),
+        base=Model(noise=0.0),
+    ),
+    Scenario(
+        "more accurate (+4 points), both calibrated, calibration tolerance 0",
+        Model(shift=0.04, noise=0.0),
+        base=Model(noise=0.0),
+        tolerance=gate.Tolerances(calibration=0.0),
+    ),
     Scenario("power: accuracy −4 points", Model(shift=-0.04), reps=200),
+    Scenario("power: overconfident (bias +0.4)", Model(bias=0.4), reps=200),
     Scenario("power: overconfident (bias +0.8)", Model(bias=0.8), reps=200),
     Scenario("power: noisier confidence (σ 0.35 → 1.2)", Model(noise=1.2), reps=200),
 ]
@@ -124,8 +137,11 @@ def ci(k: int, n: int) -> str:
 def main() -> None:
     t0 = time.perf_counter()
     rows = []
+    only = sys.argv[1:]  # optional: run only scenarios whose name contains one of these
     with mp.Pool() as pool:
         for sc in SCENARIOS:
+            if only and not any(s in sc.name for s in only):
+                continue
             res = pool.map(one, [(sc, r) for r in range(sc.reps)])
             ok = [r for r in res if "error" not in r]
             errors = Counter(r["error"] for r in res if "error" in r)

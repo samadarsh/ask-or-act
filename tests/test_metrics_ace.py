@@ -106,7 +106,8 @@ def test_report_flags_the_reversal() -> None:
         [Decision(e.id, "y" if i < 50 else "n", 0.70) for i, e in enumerate(examples)], examples
     )
     section = ace_section(a, b, Settings(n_boot=200))
-    assert section["recommended"] == "DA"
+    assert section["role"] == "diagnostic"  # never a verdict (metrics/excess.py)
+    assert "penalises the more accurate" in section["caveat"]
     da = section["views"]["DA"]["ece_gap"]
     assert da["reversal"] is True
     assert da["reversal_stability"] > 0.95

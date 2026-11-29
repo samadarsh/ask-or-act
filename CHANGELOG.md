@@ -23,8 +23,9 @@ The first release. It will be tagged once the benchmark study's results are in;
     prediction (stepwise risk–coverage) and agreement (Cohen's κ), each with a seeded
     bootstrap confidence interval, on a held-out test half by default.
   - `compare` runs paired tests on the same ids: exact McNemar for accuracy, a
-    centered paired bootstrap for the rest, Holm-corrected, plus accuracy-controlled
-    calibration views (ACE, arXiv 2606.30814).
+    centered paired bootstrap for the rest, Holm-corrected. Calibration is compared by
+    excess ECE (ECE minus each model's noise floor); the ACE views (arXiv 2606.30814)
+    are diagnostics.
   - `report` writes one self-contained HTML page for one to three files.
   - `demo` writes an example file and report, so there is something to look at first;
     `--overconfidence` and `--seed` change the simulated model.
@@ -38,5 +39,29 @@ The first release. It will be tagged once the benchmark study's results are in;
   (Gemini, OpenAI, Groq); a majority-class baseline; verbalized, logprob and
   self-consistency confidence signals; a classic ML baseline; judge mode for LLM-as-a-judge against human labels (MT-Bench); and the
   `run`, `study`, `data`, `judge` and `audit-redaction` commands.
+
+### Changed since 1.0.0rc2
+
+- `gate`'s calibration check and `compare`'s calibration verdict use the excess-ECE
+  gap instead of the ACE DA view. DA penalises a more accurate model even when both are
+  perfectly calibrated, so the gate could fail an improvement: 23% of the time in the
+  simulation with a calibration tolerance of 0 (docs/gate-simulation.md). Raw ECE is
+  no longer in `compare`'s test family.
+- **JSON schemas `ask-or-act/compare/v2` and `ask-or-act/gate/v2`** (other commands stay
+  at v1):
+  - `compare`: `tests.excess_ece` and `paired.excess_ece` (raw ECE, floors, interval)
+    replace `tests.ece_width` and `tests.ece_mass`; `ace` has `role: "diagnostic"` and
+    a `caveat` instead of `recommended`.
+  - `gate`: the calibration check's `new`, `baseline` and `diff` are excess ECE, not DA
+    ECE. A new `detail` field holds the measure, the raw ECEs and the noise floors, and
+    changelog entries copy it.
+  - The changelog schema stays `ask-or-act/changelog/v1`, so existing logs still read.
+    An entry without `observed.calibration.detail` is treated as measure `ace_da
+    (before rc3)` and never compared with excess-ECE entries. `changelog` prints
+    "calibration measure changed" between the two, and a rerun of an old entry records
+    `measure_changed` instead of a comparison.
+- In strict mode, an inconclusive check now says it is a sample-size limit, not a bug,
+  and what to do (more rows, wider tolerances, or strict mode off) next to the rows
+  needed.
 
 [1.0.0]: https://github.com/samadarsh/ask-or-act/releases/tag/v1.0.0

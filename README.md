@@ -62,9 +62,13 @@ ask-or-act report preds.csv -o r.html   # one HTML page: summary, charts, thresh
   ([arXiv 2606.29054](https://arxiv.org/abs/2606.29054)): when the target risk can't be
   reached without abstaining at least some fraction of the time, it says so up front.
 - **`compare`** uses exact McNemar for accuracy and a centered paired bootstrap for
-  the rest, Holm-corrected. Its calibration comparison is accuracy-controlled (ACE,
-  [arXiv 2606.30814](https://arxiv.org/abs/2606.30814)), because raw ECE rewards a more
-  accurate model.
+  the rest, Holm-corrected. Calibration is compared by **excess ECE**: each model's ECE
+  minus its noise floor, the ECE a perfectly calibrated model with the same confidences
+  would score at that n. Raw ECE is biased upward on finite samples, by different
+  amounts for different models, so it isn't tested. The ACE views
+  ([arXiv 2606.30814](https://arxiv.org/abs/2606.30814)) are shown as diagnostics only:
+  when accuracies differ they move with the accuracy gap, even for two perfectly
+  calibrated models.
 
 Every command prints a short summary, or one JSON document with `--json`. The same
 functions are a Python API:
@@ -92,7 +96,7 @@ Only `run` calls model APIs, and only after you approve the cost.
 exits 1 only when the new file is **worse by more than a tolerance, beyond noise**:
 
 - accuracy (Tango's score test);
-- accuracy-controlled calibration (the ACE gap);
+- calibration (the excess-ECE gap, so a more accurate model isn't penalised);
 - coverage at your target risk;
 - whether the guarantee still holds.
 

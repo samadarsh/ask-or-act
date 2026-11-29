@@ -424,8 +424,9 @@ def _howto(o: Options, several: bool) -> str:
     if several:
         items.append(
             "Comparisons are paired on the same ids: exact McNemar for accuracy, a paired "
-            "bootstrap for the rest, Holm-adjusted within each pair. The ACE line compares "
-            "calibration with accuracy controlled (arXiv:2606.30814 v2)."
+            "bootstrap for the rest, Holm-adjusted within each pair. Calibration is compared "
+            "by excess ECE (ECE minus each model's noise floor); the ACE views "
+            "(arXiv:2606.30814 v2) are diagnostics, not a verdict."
         )
     return (
         '<section><h2>How to read this</h2><ul class="howto">'

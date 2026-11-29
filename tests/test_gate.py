@@ -122,7 +122,7 @@ def test_json_is_one_document_with_the_entry(
 ) -> None:
     assert gate("worse.csv", "--baseline", "base.csv", "--json", "-q", "--no-record") == 1
     doc = json.loads(words(capsys.readouterr().out))
-    assert doc["schema"] == "ask-or-act/gate/v1"
+    assert doc["schema"] == "ask-or-act/gate/v2"
     res = doc["result"]
     assert res["passed"] is False
     assert [c["name"] for c in res["checks"]] == [
@@ -135,7 +135,14 @@ def test_json_is_one_document_with_the_entry(
     assert acc["status"] == "fail"
     assert acc["p_holm"] < 0.05
     assert acc["low"] < acc["diff"] < acc["high"]
+    cal = res["checks"][1]
+    detail = cal["detail"]
+    assert detail["measure"] == "excess_ece"
+    assert cal["new"] == pytest.approx(detail["ece_new"] - detail["floor_new"])
+    assert cal["baseline"] == pytest.approx(detail["ece_baseline"] - detail["floor_baseline"])
+    assert res["checks"][0]["detail"] is None
     assert res["changelog_entry"]["schema"] == changelog.SCHEMA
+    assert res["changelog_entry"]["observed"]["calibration"]["detail"] == detail
     assert not Path("ask-or-act-changelog.jsonl").exists()  # --no-record
 
 
@@ -187,9 +194,12 @@ def test_fail_on_inconclusive(unsure: Path, capsys: pytest.CaptureFixture[str]) 
     assert gate(*args, "--fail-on-inconclusive") == 1
     out = words(capsys.readouterr().out)
     assert "FAIL: " in out
-    # why it fails: the rows each check would need, next to the rows it has
-    assert "strict: test rows needed" in out
+    # why it fails: a sample-size limit, with the rows each check would need
+    assert re.search(r"strict: accuracy[a-z, ]* (is|are) inconclusive, not shown worse\.", out)
+    assert "a sample-size limit, not a bug" in out
+    assert "Test rows needed" in out
     assert "accuracy: not provable (tolerance 0)" in out
+    assert "widen the tolerances, or turn strict mode off." in out
     assert re.search(r"calibration ~[\d,]+, coverage ~[\d,]+; this run has [\d,]+\.", out)
 
 
@@ -370,6 +380,49 @@ def test_a_rerun_is_marked_and_its_new_guess_does_not_count(
     assert "1 gate run(s) (reruns not counted); predictions held 0 of 1." in shown
 
 
+def test_a_mixed_log_never_compares_da_numbers_with_excess_ece(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # An entry written before 1.0.0rc3: no calibration detail, DA-view numbers.
+    log = Path("ask-or-act-changelog.jsonl")
+    assert gate("worse.csv", "--baseline", "base.csv", "--expect", "calibration <= 0") == 1
+    (old,) = log_entries()
+    assert changelog.calibration_measure(old) == "excess_ece"
+    del old["observed"]["calibration"]["detail"]  # type: ignore[index]
+    old["version"] = "1.0.0rc2"
+    log.write_text(json.dumps(old) + "\n")
+    assert changelog.calibration_measure(old) == changelog.CAL_BEFORE_RC3
+    capsys.readouterr()
+
+    # The same files again (a rerun of the old entry), then other files.
+    assert gate("worse.csv", "--baseline", "base.csv", "-o", "r.md") == 1
+    assert "Calibration measure changed since that run" in words(Path("r.md").read_text())
+    err = words(capsys.readouterr().err)
+    assert "calibration measure changed since that run (ace_da (before rc3) → excess_ece)" in err
+    assert gate("same.csv", "--baseline", "base.csv", "-o", "g.md") == 0
+    first, rerun, other = log_entries()
+    assert rerun["rerun_of"] == first["id"]
+    assert rerun["measure_changed"] == {
+        "calibration": {"before": "ace_da (before rc3)", "now": "excess_ece"}
+    }
+    assert other["measure_changed"] is None  # not a rerun: nothing to compare
+    md = Path("g.md").read_text()
+    assert "measure changed" not in md
+    capsys.readouterr()
+
+    assert main(["changelog"]) == 0
+    shown = words(capsys.readouterr().out)
+    # the old number is labelled with its measure ...
+    assert re.search(r"calibration <= 0 → [+-]\d\.\d{3} \(ace_da \(before rc3\)\)", shown)
+    # ... the change of measure is shown once, between the two eras, instead of a diff ...
+    marker = "calibration measure changed: ace_da (before rc3) → excess_ece."
+    assert shown.count(marker) == 1
+    assert shown.index("calibration <= 0 →") < shown.index(marker)
+    assert shown.index(marker) < shown.index(f"rerun of {first['id']}")
+    # ... and the rerun says its calibration isn't compared with the first run's
+    assert "calibration numbers are not compared" in shown
+
+
 def test_changelog_add_from_a_ci_run(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert gate("same.csv", "--baseline", "base.csv", "--json", "-q", "--no-record") == 0
     Path("gate.json").write_text(capsys.readouterr().out)
@@ -450,7 +503,7 @@ def test_markdown_holds_no_input_rows(repo: Path) -> None:
     gate("worse.csv", "--baseline", "base.csv", "--fail-on-inconclusive", "-o", "g.md")
     md = (repo / "g.md").read_text()
     assert "t00001" not in md  # ids
-    assert "strict: test rows needed" in md
+    assert "rows needed" in md
 
 
 def test_gate_fixtures_match_their_script(tmp_path: Path) -> None:
@@ -466,3 +519,42 @@ def test_inconclusive_tolerance_wording(unsure: Path, capsys: pytest.CaptureFixt
     out = words(capsys.readouterr().out)
     assert "-point)" not in out
     assert re.search(r"\(tolerance (1 point|5 points|0\.02)\)", out) or "inconclusive" not in out
+
+
+def test_the_interval_inverts_both_one_sided_tests_exactly() -> None:
+    from ask_or_act.gate import _boot
+
+    rng = np.random.default_rng(0)
+    for _ in range(300):
+        point = float(rng.normal(0, 0.02))
+        draws = rng.normal(point + rng.normal(0, 0.01), 0.02, 199)
+        tol = float(rng.uniform(0, 0.03))
+        p_worse, p_within, low, high = _boot(point, draws, tol, 0.05)
+        assert (p_worse < 0.05) == (high < -tol)  # surely worse beyond the tolerance
+        assert (p_within < 0.05) == (low > -tol)  # surely within it
+
+
+def test_more_accurate_and_equally_calibrated_is_not_worse_calibrated(tmp_path: Path) -> None:
+    # Both perfectly calibrated (no confidence noise), the new one 4 points more
+    # accurate. The ACE DA view called this worse calibration; excess ECE doesn't.
+    from ask_or_act import gate as g
+
+    base = write_preds(tmp_path / "b.csv", seed=1, noise=0.0)
+    new = write_preds(tmp_path / "n.csv", seed=2, shift=0.04, noise=0.0)
+    policy = g.Policy(tolerance=g.Tolerances(calibration=0.0), n_boot=400)
+    r = g.run_gate(str(new), str(base), policy=policy)
+    cal = {c.name: c for c in r.checks}["calibration"]
+    assert cal.status != "fail"
+    assert cal.low is not None
+    assert cal.high is not None
+    assert cal.low < 0 < cal.high
+    assert "excess ECE" in cal.text
+
+
+def test_worse_calibration_at_equal_accuracy_fails(tmp_path: Path) -> None:
+    from ask_or_act import gate as g
+
+    base = write_preds(tmp_path / "b.csv", seed=1)
+    new = write_preds(tmp_path / "n.csv", seed=1, bias=1.5)  # same answers, overconfident
+    r = g.run_gate(str(new), str(base), policy=g.Policy(n_boot=400))
+    assert {c.name: c for c in r.checks}["calibration"].status == "fail"

@@ -10,7 +10,7 @@ comment.
 from collections.abc import Mapping
 from typing import Any
 
-from ask_or_act.changelog import _when
+from ask_or_act.changelog import _when, measure_changed
 from ask_or_act.gate import MARKS, GateResult
 
 #: The first line of every comment, so the Action finds and edits its own comment.
@@ -84,6 +84,13 @@ def render(
             f"Rerun of `{_esc(entry['rerun_of'])}`: the same files and policy were gated "
             "before; that run's expectation is the one that counts.",
         ]
+        moved = measure_changed(entry)
+        if moved is not None:
+            lines += [
+                "",
+                f"Calibration measure changed since that run ({_esc(moved[0])} → "
+                f"{_esc(moved[1])}): its calibration numbers are not compared.",
+            ]
     if result.warnings:
         lines += ["", "**Warnings:**", ""]
         lines += [f"- {MARKS['warn']} {_esc(w)}" for w in result.warnings]
@@ -95,7 +102,9 @@ def render(
         f"The gate fails only when the new file is worse than the baseline by more than the "
         f"tolerance, beyond noise. Intervals are {1 - 2 * lvl:.0%} (two one-sided {lvl:g} "
         "tests); the accuracy, calibration and coverage p-values are Holm-adjusted together. "
-        "Calibration is accuracy-controlled (ACE DA view). Coverage refits both thresholds "
+        "Calibration is the excess-ECE change: ECE minus the ECE a perfectly calibrated "
+        "model would score at this n, so a more accurate model isn't penalised. Coverage "
+        "refits both thresholds "
         f"in each of {p.n_boot:,} resamples and is approximate. The certified check has no "
         f"tolerance. {result.seconds:.1f} s.",
         "",

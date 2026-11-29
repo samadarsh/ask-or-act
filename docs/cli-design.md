@@ -463,25 +463,36 @@ $ ask-or-act compare support-bot.csv support-bot-large.csv -q
 Paired on 1,000 test-half ids in both files: A = support-bot, B = support-bot-large.
 
 support-bot-large is more accurate than support-bot: 75.1% vs 65.1% (+10.0 points [+6.3,
-  +13.9]; exact McNemar p = 5e-07, Holm-adjusted p = 4.5e-06).
-support-bot-large is better on calibration (ECE) than support-bot: 0.022 vs 0.078
-  (-0.056 [-0.073, -0.015]; paired bootstrap p = 0.0005, Holm-adjusted p = 0.004).
-With accuracy controlled (ACE, DA view), support-bot is better calibrated: ECE 0.078 vs
-  0.101 (A − B -0.023 [-0.036, -0.003]); this reverses the raw ECE comparison, which
-  partly reflects accuracy.
+  +13.9]; exact McNemar p = 5e-07, Holm-adjusted p = 4e-06).
+support-bot-large is better calibrated than support-bot: excess ECE -0.005 vs +0.048
+  (-0.053 [-0.088, -0.019]; paired bootstrap p = 0.0025, Holm-adjusted p = 0.012).
+  Raw ECE: support-bot 0.078 (noise floor 0.030), support-bot-large 0.022 (floor 0.027).
+    A floor is what a perfectly calibrated model would score at this n.
+  ACE diagnostics, ECE gap A − B: DA -0.023 [-0.041, -0.005], IA +0.015 [-0.011,
+    +0.041]. No verdict from these: they move with any accuracy gap.
 support-bot-large is better on Brier score than support-bot: 0.161 vs 0.188 (-0.028
-  [-0.046, -0.009]; paired bootstrap p = 0.004, Holm-adjusted p = 0.02).
+  [-0.046, -0.009]; paired bootstrap p = 0.004, Holm-adjusted p = 0.016).
 At α = 0.1: support-bot acts on nothing, support-bot-large acts on 28%.
 ```
 
 The tests are exact McNemar for accuracy, a centered paired bootstrap for the others and
-Holm correction over the metric family, as `metrics RUN_A RUN_B` already uses. The
-"accuracy controlled" line is ACE's DA view (arXiv:2606.30814 v2, §4.2, the paper's
-default). It reweights the more accurate model to the other's accuracy before comparing
-ECE, so higher accuracy alone can't make a model look better calibrated. Here it
-reverses the raw comparison: support-bot-large's lower raw ECE partly reflects its
-higher accuracy. When ACE and raw ECE disagree, the output says so. Files
-whose ids don't match exit with code 6, with the counts ("N only in A, M only in B").
+Holm correction over the metric family, as `metrics RUN_A RUN_B` already uses.
+
+- **Calibration is the excess-ECE gap:** (ECE_A − floor_A) − (ECE_B − floor_B). A floor
+  is the mean ECE of a perfectly calibrated model with the same confidences and n (500
+  seeded simulations), so the gap asks whether the ECE difference is more than the two
+  finite-sample biases explain. Its interval inverts the test's p-value, so it excludes 0
+  exactly when p ≤ 0.05. Raw ECE and the floors are printed under it, untested.
+- **The ACE DA and IA gaps (arXiv:2606.30814 v2, §4.2) are diagnostics, with no
+  verdict.** DA reweights examples by correctness and keeps the confidences, so when
+  accuracies differ it penalises the more accurate model even if both are perfectly
+  calibrated; IA favours it by about as much (docs/analysis-plan.md, Amendment 2). Until
+  2026-11-29 the DA line gave a verdict; on these two files it called support-bot,
+  10 points less accurate, the better calibrated one. Excess ECE finds the opposite,
+  as raw ECE does.
+
+Files whose ids don't match exit with code 6, with the counts ("N only in A, M only in
+B").
 
 ### 3.5 `report`: one HTML page
 
@@ -541,8 +552,8 @@ gate: regressed.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   = 0.1, δ = 0.1; tolerances: accuracy 1 point, calibration 0.02, coverage 5 points)
   ✗ accuracy     74.3% vs 83.8%: -9.5 points [-12.4, -6.6], worse beyond the 1-point
     tolerance (Holm p = 2e-06)
-  ✓ calibration  ECE 0.058 vs 0.085 accuracy-controlled: -0.027 [-0.057, -0.005], within
-    the 0.02 tolerance
+  ? calibration  excess ECE +0.025 vs +0.017: +0.008 [-0.018, +0.031], inconclusive:
+    could be up to +0.031 worse (tolerance 0.02)
   ✗ coverage     0% vs 70% at α = 0.1: -70.1 points [-81.7, -63.5], worse beyond the
     5-point tolerance (Holm p = 0.001)
   ✗ certified    lost: new: nothing certified; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
@@ -551,7 +562,7 @@ expected:
   accuracy -1 to +1 points: missed (observed -9.5 points, beyond noise)
 Intervals are 90% (two one-sided 0.05 tests); the paired checks' p-values are
   Holm-adjusted. Coverage refits both thresholds in each of 2,000 resamples
-  (approximate). 1.8 s.
+  (approximate). 1.3 s.
 ```
 
 Another run of the same model passes. Two checks are *inconclusive*: with ~1,000 test
@@ -564,16 +575,16 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   = 0.1, δ = 0.1; tolerances: accuracy 1 point, calibration 0.02, coverage 5 points)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 1 point)
-  ✓ calibration  ECE 0.021 vs 0.048 accuracy-controlled: -0.027 [-0.058, -0.017], within
-    the 0.02 tolerance
-  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.7, +11.9], inconclusive: could
-    be up to 33.7 points worse (tolerance 5 points)
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
+    tolerance
+  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
+    be up to 33.8 points worse (tolerance 5 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
 PASS, with 2 inconclusive (accuracy, coverage): not shown worse, not shown within the
   tolerance (--fail-on-inconclusive fails these).
 Intervals are 90% (two one-sided 0.05 tests); the paired checks' p-values are
   Holm-adjusted. Coverage refits both thresholds in each of 2,000 resamples
-  (approximate). 1.8 s.
+  (approximate). 1.3 s.
 ```
 
 `--fail-on-inconclusive` (strict mode) fails those, and prints the test rows each
@@ -587,24 +598,26 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   strict)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 1 point)
-  ✓ calibration  ECE 0.021 vs 0.048 accuracy-controlled: -0.027 [-0.058, -0.017], within
-    the 0.02 tolerance
-  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.7, +11.9], inconclusive: could
-    be up to 33.7 points worse (tolerance 5 points)
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
+    tolerance
+  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
+    be up to 33.8 points worse (tolerance 5 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
 FAIL: 2 of 4 checks failed (accuracy, coverage).
-strict: test rows needed to show each check within its tolerance (approx., 80% chance
-  when nothing changed): accuracy ~15,805, calibration ~630, coverage ~49,951; this run
-  has 1,011.
+strict: accuracy and coverage are inconclusive, not shown worse. Strict mode fails a
+  check it can't show within its tolerance, and that takes many more rows than catching
+  a drop: a sample-size limit, not a bug. Test rows needed (approx., 80% chance when
+  nothing changed): accuracy ~15,805, calibration ~669, coverage ~50,356; this run has
+  1,011. Add labelled rows, widen the tolerances, or turn strict mode off.
 Intervals are 90% (two one-sided 0.05 tests); the paired checks' p-values are
   Holm-adjusted. Coverage refits both thresholds in each of 2,000 resamples
-  (approximate). 1.8 s.
+  (approximate). 1.3 s.
 ```
 
 Strict mode is meant for large production logs. For most teams the default mode (fails
 only on proven drops, reports inconclusive checks openly) is the right choice. Strict
 mode becomes usable with suitable settings: with accuracy 3 points and coverage 10
-points, the same files need ~1,757 / ~630 / ~12,488 rows, a size a production log
+points, the same files need ~1,757 / ~669 / ~12,589 rows, a size a production log
 reaches:
 
 <!-- real output (exit 1) -->
@@ -615,23 +628,25 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   strict)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 3 points)
-  ✓ calibration  ECE 0.021 vs 0.048 accuracy-controlled: -0.027 [-0.058, -0.017], within
-    the 0.02 tolerance
-  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.7, +11.9], inconclusive: could
-    be up to 33.7 points worse (tolerance 10 points)
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
+    tolerance
+  ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
+    be up to 33.8 points worse (tolerance 10 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
 FAIL: 2 of 4 checks failed (accuracy, coverage).
-strict: test rows needed to show each check within its tolerance (approx., 80% chance
-  when nothing changed): accuracy ~1,757, calibration ~630, coverage ~12,488; this run
-  has 1,011.
+strict: accuracy and coverage are inconclusive, not shown worse. Strict mode fails a
+  check it can't show within its tolerance, and that takes many more rows than catching
+  a drop: a sample-size limit, not a bug. Test rows needed (approx., 80% chance when
+  nothing changed): accuracy ~1,757, calibration ~669, coverage ~12,589; this run has
+  1,011. Add labelled rows, widen the tolerances, or turn strict mode off.
 Intervals are 90% (two one-sided 0.05 tests); the paired checks' p-values are
   Holm-adjusted. Coverage refits both thresholds in each of 2,000 resamples
-  (approximate). 1.8 s.
+  (approximate). 1.3 s.
 ```
 
 **The checks.**
 - accuracy: Tango's (1998) score test, Eq. (24)–(26), with the tolerance as its margin;
-- calibration: the ACE gap, accuracy-controlled;
+- calibration: the excess-ECE gap (ECE minus each file's noise floor; see §3.4);
 - coverage at α: both thresholds refitted in every bootstrap resample (approximate);
 - certified: a lost certificate fails.
 
@@ -996,7 +1011,14 @@ would change which threshold grid applies, and so the guarantee.
 - **The JSON envelope:**
   `{"schema": "ask-or-act/<command>/v1", "version": "<package version>", "input": {...}, "result": {...}, "warnings": [...]}`.
   - Fields are only ever added.
-  - Removing or renaming one bumps `v1` → `v2`, with a deprecation release first.
+  - Removing or renaming one, or changing what it means, bumps the version (`v1` →
+    `v2`). From 1.0 on, a deprecation release comes first.
+  - `compare` and `gate` are at `v2` since 1.0.0rc3: their calibration verdict is the
+    excess-ECE gap, not the ACE DA view. In `compare`, `tests.excess_ece` and
+    `paired.excess_ece` replace `tests.ece_width` and `tests.ece_mass`, and `ace` has
+    `role: "diagnostic"` and a `caveat` instead of `recommended`. In `gate`, the
+    calibration check's `new`, `baseline` and `diff` are excess ECE, and its new
+    `detail` holds the raw ECEs and the noise floors. Every other command is at `v1`.
 - **Privacy:** outputs never echo input values other than ids, labels and numbers.
   Error messages quote at most a 20-character snippet of a bad cell. The rule
   against showing unsafe text applies to user files too: we don't know what they
