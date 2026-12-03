@@ -1,6 +1,6 @@
 # Study results: interpretation
 
-**Draft, 2026-12-03.** This reads [docs/results.md](results.md): the unedited output of
+**2026-12-03.** This reads [docs/results.md](results.md): the unedited output of
 `scripts/analyze_study.py` at the `analysis-v1` tag (commit 980c360). Line citations, like [L69](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L69), are
 permanent links to that file at that commit. The wording follows the plan
 (docs/analysis-plan.md, "How results are reported"):
@@ -93,10 +93,11 @@ Holm p 0.0135 ([L139](https://github.com/samadarsh/ask-or-act/blob/980c360582f8b
 estimate above α, 1 of 26 ([L196](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L196)). That's on 23 acted comparisons, with exact-binomial p
 0.53, so no evidence of a violation.
 
-**Certifies nothing:** every LLM on Aegis, both signals, and Banking77 qwen3.8-27b and
-gpt-oss-20b. In most of these the target is reachable in principle: the conservative
-abstention floor is low ([L169–L182](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L169-L182)). The confidence just doesn't separate right from
-wrong answers well enough at this calibration size.
+**Certifies nothing:** 19 configurations ([L197](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L197)), including every LLM on Aegis,
+both signals, and Banking77 qwen3.8-27b and gpt-oss-20b. In most of these the target is
+reachable in principle: the conservative abstention floor is low ([L169–L182](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L169-L182)). Even
+the most confident answers are wrong too often to show risk ≤ α with this many
+calibration rows.
 
 **Sensitivity checks**
 - **S1:** 0 rejections; coverage moves by at most 1.4 points.
@@ -106,8 +107,13 @@ wrong answers well enough at this calibration size.
   ([L469](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L469)).
 - **S5:** 0 rejections.
 - **S6, drift:** a qwen3.8-27b fingerprint change was flagged on Aegis from 2026-11-26
-  ([L666](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L666)). No Aegis *test* call falls on or after that date ([L712–L715](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L712-L715)), and qwen3.8-27b
-  certifies nothing on Aegis either way ([L721–L722](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L721-L722)). No other model changed ([L653–L692](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L653-L692)).
+  ([L666](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L666)). The verbalized test calls all came before the change. The
+  self-consistency samples partly came after it: on 2026-11-26, sc_test made 300 calls
+  and sc_cal 69 ([L673–L674](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L673-L674)). The period table ([L712–L715](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L712-L715)) dates each decision by its
+  first call, but the extra samples came later. So qwen3.8-27b's Aegis self-consistency
+  results may mix fingerprints. No conclusion depends on it: qwen3.8-27b certifies
+  nothing on Aegis either way ([L721–L722](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L721-L722)), and its Aegis Q1b pair is not separated
+  ([L140](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L140)). No other model changed ([L653–L692](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L653-L692)).
 
 **Classic's test sets are larger** than the LLMs': 770 vs 308 on Banking77, 500 vs 250
 on Aegis. Q2 reports classic on its own test half. *(check)* The LLM test ids are a
@@ -265,8 +271,8 @@ These describe this study's three tasks and four models. They are not general la
 
 - **Re-calibrate when you change models.** A threshold certified for gpt-oss-120b,
   applied to qwen3.8-27b, acted on 95.5% of Banking77 queries at risk 0.201, twice the
-  0.10 target (Q4, [L215](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L215)). On its own, qwen3.8-27b certifies nothing. Every exploratory
-  transfer from classic also overshot α. A threshold belongs to the model, prompt and
+  0.10 target (Q4, [L215](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L215)). On its own, qwen3.8-27b certifies nothing. Every transfer
+  from classic also overshot α (exploratory, unadjusted). A threshold belongs to the model, prompt and
   data it was fitted on. `ask-or-act thresholds` on the new model's own calibration
   data is the safe step, and `ask-or-act gate` catches a coverage or certification loss
   in CI.
