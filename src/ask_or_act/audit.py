@@ -64,6 +64,10 @@ OWN_VOCABULARY = frozenset(
         "stop", "length", "completed", "quota stopped", "budget stopped", "ok", "error",
         "none", "true", "false", "null", "auto", "free", "paid", "low", "medium", "high",
         "main", "sample", "verbalized", "self consistency", "native",
+        # A field name the study analysis writes: the second key of each Q2/Q3
+        # "violation" object (scripts/analyze_study.py at analysis-v1). It equals a
+        # one-word Aegis prompt (found 2026-12-03 in reports/study/results.json).
+        "why",
     }
     # Python keywords: a one-line code diff ("try:") stored as a JSON value, e.g. in a
     # session transcript, equals a one-word prompt.

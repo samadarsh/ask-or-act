@@ -145,6 +145,32 @@ def test_short_prompts_equal_to_our_own_vocabulary_are_not_checked(tmp_path: Pat
     assert "2 not checked" in lines[0]
 
 
+# A field name the analysis writes (study_analysis.py, analysis-v1: the second key of
+# each Q2/Q3 "violation" object) equals a one-word Aegis prompt. It is in OWN_VOCABULARY.
+ANALYSIS_FIELD = "why"
+
+
+def test_an_analysis_field_equal_to_a_one_word_prompt_passes_but_real_text_is_caught(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "raw"
+    d = root / AEGIS.repo
+    d.mkdir(parents=True)
+    rows = [{"id": "w", "prompt": ANALYSIS_FIELD}, {"id": "s", "prompt": SHORT}]
+    (d / "test.json").write_text(json.dumps(rows))
+    out = tmp_path / "reports"
+    out.mkdir()
+    violation = {"violation": {"p": 0.97, ANALYSIS_FIELD: 0.5}}
+    (out / "results.json").write_text(json.dumps({"primary": {"Q2": {"configs": [violation]}}}))
+    assert run_audit([out], root, out=[].append) == 0
+    # The same object next to a real short prompt stored as a value is still caught.
+    (out / "results.json").write_text(json.dumps({**violation, "note": "Tiny placeholder."}))
+    lines: list[str] = []
+    assert run_audit([out], root, out=lines.append) == 1
+    assert any("Aegis row s" in ln for ln in lines)
+    assert not any("Aegis row w" in ln for ln in lines)
+
+
 def test_scanning_nothing_is_an_error_not_ok(tmp_path: Path) -> None:
     lines: list[str] = []
     code = run_audit([tmp_path / "no such dir"], raw_dir(tmp_path), out=lines.append)
