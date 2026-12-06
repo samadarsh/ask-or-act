@@ -1,8 +1,9 @@
 # Study results: interpretation
 
 **2026-12-03.** This reads [docs/results.md](results.md): the unedited output of
-`scripts/analyze_study.py` at the `analysis-v1` tag (commit 980c360). Line citations, like [L69](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L69), are
-permanent links to that file at that commit. The wording follows the plan
+`scripts/analyze_study.py`, run at the `analysis-v1` tag (182cde3) and committed in
+980c360. Line citations, like [L69](https://github.com/samadarsh/ask-or-act/blob/980c360582f8ba881e699e8da180f6289443c1de/docs/results.md#L69), are
+permanent links to that file in 980c360. The wording follows the plan
 (docs/analysis-plan.md, "How results are reported"):
 - "separated" or "not separated" for comparisons;
 - "no evidence of a violation" for guarantees that weren't rejected;

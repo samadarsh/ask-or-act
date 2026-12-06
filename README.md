@@ -26,11 +26,18 @@ runs in the page with Pyodide, on example data or your own file. Nothing is uplo
 ## Install
 
 ```sh
-pip install ask-or-act       # or: uv tool install ask-or-act
+uv tool install ask-or-act   # uv fetches Python 3.12+ itself if you don't have it
 ask-or-act demo
 ```
 
-Python 3.12 or newer. The only required dependency is numpy.
+Or with pip:
+
+```sh
+pip install ask-or-act
+```
+
+pip needs Python 3.12+; if pip says "No matching distribution found", your Python is too
+old. The only required dependency is numpy.
 
 ## Bring your own predictions
 
@@ -114,7 +121,8 @@ ask-or-act changelog --last 5      # what changed, what you expected, what happe
 - **On GitHub,** a composite Action comments the result on the pull request:
 
 ```yaml
-# pinned to the 1.0.0 release; always a full commit SHA, never a branch or tag
+# the 1.0.0 version commit; the v1.0.0 tag is on the next commit, which changes only
+# docs and tests (a commit can't contain its own SHA). Always a full SHA, never a tag.
 - uses: samadarsh/ask-or-act@453b52f073e66f6a1cb57560f4f229441ee7ee79
   with:
     new: predictions.csv

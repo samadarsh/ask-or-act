@@ -67,6 +67,18 @@ uv run ask-or-act thresholds --cal runs/<cheap-cal> runs/<strong-cal> --test run
   - *escalate*: send it to a human.
 - **The guarantee:** with probability ≥ 1 − δ over the calibration half, the error rate
   on acted-on examples is ≤ α, for new data from the same distribution.
+  - **What 1 − δ is over.** It is over repeated calibration samples, *including the ones
+    that certify nothing* (those never violate it). It is not the chance that one
+    particular certified threshold is valid. Given that a threshold was certified, the
+    chance that it violates α can be as large as δ divided by the chance of certifying at
+    all.
+  - **So a borderline model's certificate is weaker than 1 − δ suggests.** When the
+    error rate near the top of the confidence range is close to α, most calibration
+    samples certify nothing. The ones that do were often lucky, and luck is what the δ
+    allows for. Read the "Test check" line next to the threshold: its error rate, its
+    interval, and how far both are below α. A test interval that reaches above α, or a
+    thin margin, means: label more calibration rows or choose a stricter α before
+    relying on the threshold.
 - **Pre-registered MT-Bench target: α = 0.25, δ = 0.1** (fixed 2026-11-21 18:53:21 UTC,
   before any LLM data on MT-Bench existed). It is roughly the human ceiling: on the calibration
   half a typical human agrees with the other voters' majority h = 74.6% of the time

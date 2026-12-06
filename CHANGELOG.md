@@ -24,6 +24,17 @@ keep for your own model changes (see [docs/gate.md](https://github.com/samadarsh
 - `gate`: a check whose whole interval is on the better side reads "better", not "within
   the tolerance". The verdict (pass) and the JSON fields are unchanged.
 
+### Documentation
+
+- README, Install: `uv tool install` first (uv fetches Python 3.12+ itself); with pip,
+  "No matching distribution found" means the Python is too old.
+- The Action pin: `453b52f` is the 1.0.0 version commit, and the `v1.0.0` tag is on the
+  next commit, which changes only docs and tests. docs/gate.md shows how to check it.
+- docs/guarantees.md: the 1 − δ is over calibration samples, including those that
+  certify nothing, so a borderline model's certificate is weaker than it suggests.
+- docs/results-interpretation.md: results.md was produced at the `analysis-v1` tag
+  (182cde3) and committed in 980c360.
+
 ## [1.0.0] - 2026-12-06
 
 The first release. Release candidates 1.0.0rc1–rc3 went to TestPyPI only.
