@@ -87,6 +87,8 @@ and the tag goes on the second:
 3. **Tag S:** `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z`. Approve
    `testpypi`; then, after `testpypi-smoke` passes and the TestPyPI install, smoke
    test and project page are checked by hand, approve `pypi`.
+   - Approve pypi only after the pre-PyPI report (TestPyPI install, smoke test,
+     TestPyPI page).
 4. **After:** install from PyPI into a fresh environment and run
    `scripts/smoke_installed.py`; pin the playground with
    `scripts/playground_wheel.py X.Y.Z --index pypi`; write the GitHub Release from
