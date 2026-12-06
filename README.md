@@ -146,12 +146,31 @@ before the main analysis; the few exceptions are disclosed in
 How the study ran is in
 [docs/study.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/study.md).
 
-<!-- STUDY RESULTS PLACEHOLDER (M8d): replace this block with a short summary of
-     docs/results.md once scripts/analyze_study.py has run from the analysis-v1 tag.
-     Report every primary result in plan order, nulls included. -->
-> **Results: pending.** The study runs are still being collected. The pre-registered
-> analysis runs once, after every run is complete, and its unedited output goes to
-> `docs/results.md`.
+### Results
+
+The unedited analysis output is
+[docs/results.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results.md).
+What it means, with every figure linked to its line, is in
+[docs/results-interpretation.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md).
+
+- **Calibration (Q1):** every LLM's verbalized confidence is poorly calibrated on all
+  three tasks, with excess ECE 0.08–0.25. On average it is overconfident by 0.10–0.27
+  (exploratory). The classic in-domain baseline's excess ECE is consistent with
+  calibrated on all three; on MT-Bench its confidence is below its accuracy on average
+  (−0.086, exploratory). 9 of 19 pairs are separated.
+- **Self-consistency, k = 3 (Q1b):** 1 of 9 pairs is separated against verbalized
+  confidence, and it doesn't survive S1 (pilot-seen examples removed).
+- **Guarantees (Q2):** at α = 0.10, 1 of 14 LLM configurations on Banking77 and Aegis
+  certifies a threshold (gpt-oss-120b on Banking77, 44.8% coverage). Classic certifies
+  94.4% on Banking77 and 40.0% on Aegis. For all 7 configurations that certify, there is
+  no evidence of a violation on the test halves.
+- **Automation (Q3):** the cascade classic → gpt-oss-120b acts on 90.9% of Banking77 at
+  risk 0.079, for about 6% of the LLM cascade's cost per decision.
+- **Transfer (Q4):** thresholds don't transfer. gpt-oss-120b's threshold applied to
+  qwen3.8-27b gave risk 0.201 against α 0.10: evidence of a violation.
+
+Caveats: classic is trained in-domain and the LLMs are zero-shot; samples are small;
+four free-tier models, three tasks.
 
 ## Development
 
