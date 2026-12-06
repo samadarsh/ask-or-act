@@ -53,11 +53,22 @@ def test_actions_are_pinned_to_a_commit(path: Path) -> None:
     for ref in re.findall(r"^\s*(?:- )?uses:\s*(\S+)", path.read_text(), re.MULTILINE):
         if ref == "./":
             continue
-        name, _, version = ref.partition("@")
-        if name == "samadarsh/ask-or-act":  # the example's placeholder for users
-            assert version == "COMMIT_SHA"
-            continue
-        assert re.fullmatch(r"[0-9a-f]{40}", version), ref
+        assert re.fullmatch(r"[0-9a-f]{40}", ref.partition("@")[2]), ref
+
+
+# The 1.0.0 commit that users' snippets pin. The release tag sits on the commit after
+# it (a commit can't contain its own SHA); docs/release.md, "The release".
+ACTION_PIN = "453b52f073e66f6a1cb57560f4f229441ee7ee79"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [ROOT / "README.md", ROOT / "docs" / "gate.md", ROOT / "examples" / "github" / "gate.yml"],
+    ids=lambda p: str(p.relative_to(ROOT)),
+)
+def test_every_snippet_pins_the_same_release_commit(path: Path) -> None:
+    refs = re.findall(r"uses:\s*samadarsh/ask-or-act@(\S+)", path.read_text())
+    assert refs == [ACTION_PIN]
 
 
 @pytest.mark.parametrize("path", FILES, ids=lambda p: str(p.relative_to(ROOT)))

@@ -115,9 +115,8 @@ ask-or-act changelog --last 5      # what changed, what you expected, what happe
 - **On GitHub,** a composite Action comments the result on the pull request:
 
 ```yaml
-# REPLACE COMMIT_SHA: replace with the release commit SHA after v1.0
-# (until then, the full SHA of a commit on main; never a branch or tag)
-- uses: samadarsh/ask-or-act@COMMIT_SHA
+# pinned to the 1.0.0 release; always a full commit SHA, never a branch or tag
+- uses: samadarsh/ask-or-act@453b52f073e66f6a1cb57560f4f229441ee7ee79
   with:
     new: predictions.csv
 ```

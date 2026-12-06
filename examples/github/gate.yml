@@ -46,10 +46,8 @@ jobs:
       - name: Predict
         run: python eval/predict.py --out predictions.csv
 
-      # !!! REPLACE COMMIT_SHA: replace with the release commit SHA after v1.0. !!!
-      # Until then, use the full SHA of a commit on main. Always a full commit SHA,
-      # never a branch or tag. As written, this line fails: COMMIT_SHA is not a commit.
-      - uses: samadarsh/ask-or-act@COMMIT_SHA # <-- REPLACE (release commit SHA after v1.0)
+      # Pinned to the 1.0.0 release; always a full commit SHA, never a branch or tag.
+      - uses: samadarsh/ask-or-act@453b52f073e66f6a1cb57560f4f229441ee7ee79 # 1.0.0
         with:
           new: predictions.csv
           change: ${{ github.event.pull_request.title }} # passed via env: safe to use

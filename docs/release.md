@@ -71,5 +71,26 @@ Pages → Source: *GitHub Actions*.
 
 ## The release (M8d, after the study results)
 
-The steps that replace `COMMIT_SHA` in the Action snippets are in the milestone 8 plan
-and will be written here when that milestone is built.
+The Action snippets (README.md, docs/gate.md, examples/github/gate.yml) pin a full
+commit SHA. A commit can't contain its own SHA, so a release is two commits on `main`
+and the tag goes on the second:
+
+1. **V, "Version X.Y.Z":** pyproject `version`, `uv lock`, the CHANGELOG entry with
+   the tag's UTC date. Run lint, format, mypy and pytest; push; wait for CI.
+2. **S, "Action snippets: pin to the X.Y.Z commit":** the three snippets and
+   `ACTION_PIN` in `tests/test_action.py` become V's full SHA. Push; wait for CI.
+   - `git diff --stat V S` must touch docs and tests only. The Action installs from
+     its own checkout (`uv sync --project "$ACTION_PATH" --locked`), so pinning V
+     runs exactly the released `action.yml`, `uv.lock` and `src/`.
+   - The tag goes on S so that the README PyPI shows (frozen per version) has the
+     real pin.
+3. **Tag S:** `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z`. Approve
+   `testpypi`; then, after `testpypi-smoke` passes and the TestPyPI install, smoke
+   test and project page are checked by hand, approve `pypi`.
+4. **After:** install from PyPI into a fresh environment and run
+   `scripts/smoke_installed.py`; pin the playground with
+   `scripts/playground_wheel.py X.Y.Z --index pypi`; write the GitHub Release from
+   the CHANGELOG entry.
+
+A PyPI version can never be uploaded twice. If anything fails after the TestPyPI
+upload, the fix is the next patch version, with a new V and S.
