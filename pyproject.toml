@@ -9,7 +9,7 @@ authors = [{ name = "Sam Adarsh" }]
 requires-python = ">=3.12"
 keywords = [
     "calibration", "selective-prediction", "llm-evaluation", "llm-as-a-judge",
-    "conformal", "human-in-the-loop", "escalation", "reliability",
+    "human-in-the-loop", "escalation", "reliability",
 ]
 dependencies = [
     "numpy>=2.0",  # vectorized metrics + bootstrap resampling

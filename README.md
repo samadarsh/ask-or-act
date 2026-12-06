@@ -21,8 +21,7 @@ decisions with the model's confidence and a human label, and tells you:
 **[Try it in your browser](https://samadarsh.github.io/ask-or-act/)**: the real package
 runs in the page with Pyodide, on example data or your own file. Nothing is uploaded.
 
-> **Status:** 1.0.0 is published to PyPI once the benchmark study's results are in.
-> Release candidates are on [TestPyPI](https://test.pypi.org/project/ask-or-act/).
+> 1.0.0 is on PyPI; the study results are below.
 
 ## Install
 
