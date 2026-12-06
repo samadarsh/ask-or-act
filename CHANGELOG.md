@@ -5,10 +5,9 @@ format; versions follow [Semantic Versioning](https://semver.org/).
 This is not the *decision* changelog that `ask-or-act gate` and `ask-or-act changelog`
 keep for your own model changes (see [docs/gate.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate.md)).
 
-## [1.0.0] - unreleased
+## [1.0.0] - 2026-12-06
 
-The first release. It will be tagged once the benchmark study's results are in;
-`1.0.0rc1` and later release candidates go to TestPyPI only.
+The first release. Release candidates 1.0.0rc1–rc3 went to TestPyPI only.
 
 ### Added
 
@@ -40,7 +39,7 @@ The first release. It will be tagged once the benchmark study's results are in;
   self-consistency confidence signals; a classic ML baseline; judge mode for LLM-as-a-judge against human labels (MT-Bench); and the
   `run`, `study`, `data`, `judge` and `audit-redaction` commands.
 
-### Changed since 1.0.0rc2
+### Changed since 1.0.0rc2 (for release-candidate testers)
 
 - `gate`'s calibration check and `compare`'s calibration verdict use the excess-ECE
   gap instead of the ACE DA view. DA penalises a more accurate model even when both are
@@ -63,5 +62,9 @@ The first release. It will be tagged once the benchmark study's results are in;
 - In strict mode, an inconclusive check now says it is a sample-size limit, not a bug,
   and what to do (more rows, wider tolerances, or strict mode off) next to the rows
   needed.
+- Since 1.0.0rc3 the package is unchanged. The repository adds the benchmark study's
+  results ([docs/results.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results.md),
+  [docs/results-interpretation.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md))
+  and a Results section in the README.
 
 [1.0.0]: https://github.com/samadarsh/ask-or-act/releases/tag/v1.0.0

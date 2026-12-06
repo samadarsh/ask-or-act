@@ -1,6 +1,6 @@
 [project]
 name = "ask-or-act"
-version = "1.0.0rc3"  # 1.0.0 once the study results are in (M8d)
+version = "1.0.0"
 description = "Tells you when an AI's decisions can be trusted and when to escalate to a human."
 readme = "README.md"
 license = "MIT"
