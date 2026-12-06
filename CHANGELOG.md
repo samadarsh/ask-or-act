@@ -5,6 +5,25 @@ format; versions follow [Semantic Versioning](https://semver.org/).
 This is not the *decision* changelog that `ask-or-act gate` and `ask-or-act changelog`
 keep for your own model changes (see [docs/gate.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate.md)).
 
+## [Unreleased]
+
+### Changed
+
+- `thresholds`: when the overall error rate already meets α, the answer is "Act on
+  every decision" with that error rate, instead of "Act when confidence ≥ 0".
+- `compare` and `gate`: two files with the same name (`v1/preds.csv`, `v2/preds.csv`)
+  are labelled by the shortest parent path that tells them apart, instead of
+  "preds (A)" and "preds (B)". The JSON `names` of `compare` and `gate` carry the same
+  labels: the values change, the schema doesn't.
+- The distinct-confidence counts say which rows they count: `check` "in all rows",
+  `metrics` "in the test half" (or "in all labelled rows" with `--all`).
+- Unlabelled rows: `check` keeps the full explanation; the other commands print one short
+  line per file.
+- `ask-or-act --help` lists the commands in two groups: "Your predictions" and
+  "Benchmark tooling".
+- `gate`: a check whose whole interval is on the better side reads "better", not "within
+  the tolerance". The verdict (pass) and the JSON fields are unchanged.
+
 ## [1.0.0] - 2026-12-06
 
 The first release. Release candidates 1.0.0rc1–rc3 went to TestPyPI only.
@@ -67,4 +86,5 @@ The first release. Release candidates 1.0.0rc1–rc3 went to TestPyPI only.
   [docs/results-interpretation.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md))
   and a Results section in the README.
 
+[Unreleased]: https://github.com/samadarsh/ask-or-act/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/samadarsh/ask-or-act/releases/tag/v1.0.0

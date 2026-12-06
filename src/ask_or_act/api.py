@@ -19,7 +19,7 @@ The statistics are the existing, tested pieces, unchanged:
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -87,6 +87,34 @@ def load(data: Data, **read_options: Any) -> Loaded:
     if result.table is None:
         raise InputError(result.problems)
     return Loaded(result.table, result.warnings)
+
+
+def file_labels(paths: Sequence[str | Path]) -> list[str]:
+    """A label per file: its name, or, when another file has the same name, the
+    shortest parent path that tells them apart (v1/preds.csv and v2/preds.csv). The same
+    file given twice keeps its bare name."""
+    names = [Path(p).name for p in paths]
+    parents = [Path(p).resolve().parent.parts for p in paths]
+    out = list(names)
+    for i, (name, mine) in enumerate(zip(names, parents, strict=True)):
+        rivals = [
+            parents[j] for j, n in enumerate(names) if j != i and n == name and parents[j] != mine
+        ]
+        for k in range(1, len(mine) + 1):
+            tail = mine[len(mine) - k :]
+            if all(r[max(0, len(r) - k) :] != tail for r in rivals):
+                if rivals:
+                    out[i] = "/".join((*tail, name)).lstrip("/")
+                break
+    return out
+
+
+def relabel(t: DecisionTable, label: str) -> DecisionTable:
+    """``t`` named after ``label`` (a file label from :func:`file_labels`). Only a
+    predictions file whose name needed its parent path changes; saved runs keep theirs."""
+    if "/" not in label or t.split_source == "run":
+        return t
+    return replace(t, name=label.removesuffix(Path(label).suffix), source=label)
 
 
 def halves(t: DecisionTable) -> dict[str, DecisionTable]:
@@ -158,6 +186,16 @@ class Thresholds:
         return self.stages[0].threshold
 
     @property
+    def acts_on_everything(self) -> bool:
+        """Certified and acting on every calibration and test row: the threshold is no
+        cut-off, because the overall error rate already meets α."""
+        return (
+            self.certified
+            and self.cal_coverage >= 1.0
+            and (self.test_coverage is None or self.test_coverage >= 1.0)
+        )
+
+    @property
     def coverage(self) -> float:
         """Share acted on: the test half's if there is one, else the calibration half's."""
         return self.test_coverage if self.test_coverage is not None else self.cal_coverage
@@ -176,7 +214,14 @@ class Thresholds:
                 "  Escalate everything, label more rows, or try a better-calibrated confidence."
             )
             return "\n".join(out)
-        if len(self.stages) == 1:
+        if len(self.stages) == 1 and self.acts_on_everything and self.cal_risk is not None:
+            # The rule would say "≥ 0" (or the lowest grid point): there is no cut-off.
+            out.append(
+                f"Act on every decision: the overall error rate, {self.cal_risk:.1%} on the "
+                f"calibration half, is already within α = {a}. No confidence cut-off is "
+                f"needed."
+            )
+        elif len(self.stages) == 1:
             out.append(
                 f"Act when confidence ≥ {_thr(self.stages[0].threshold)}; ask a human below. "
                 f"Covers {_pct(self.coverage)} of decisions."
@@ -482,7 +527,10 @@ class Evaluation:
                 f"Ranking: the most confident half is {half:.1%} right; AUROC "
                 f"{auroc['estimate']:.2f} [{auroc['low']:.2f}–{auroc['high']:.2f}]."
             )
-        out.append(f"Confidence has {self.report['n_unique_confidences']:,} distinct values.")
+        where = "all labelled rows" if self.rows == "all" else "the test half"
+        out.append(
+            f"Confidence has {self.report['n_unique_confidences']:,} distinct values in {where}."
+        )
         return "\n".join(out)
 
     def to_json(self) -> dict[str, JSON]:
@@ -647,19 +695,23 @@ def compare(
     centered paired bootstrap for the rest, Holm-adjusted; plus each one's coverage
     at α."""
     la, lb = load(a, **read_options), load(b, **read_options)
-    names = (la.table.name, lb.table.name)
+    ta, tb = la.table, lb.table
+    if isinstance(a, str | Path) and isinstance(b, str | Path):
+        label_a, label_b = file_labels([a, b])
+        ta, tb = relabel(ta, label_a), relabel(tb, label_b)
+    names = (ta.name, tb.name)
     if names[0] == names[1]:
         names = (f"{names[0]} (A)", f"{names[1]} (B)")
-    sa, sb = _rows_of(la.table, rows).scored, _rows_of(lb.table, rows).scored
+    sa, sb = _rows_of(ta, rows).scored, _rows_of(tb, rows).scored
     try:
         sa, sb = align(sa, sb)
     except ValueError as exc:
         raise InputError([Problem("ids_differ", "error", str(exc))]) from exc
     report = compare_report(sa, sb, Settings(n_bins=bins, n_boot=n_boot, seed=seed), names)
     ths: list[Thresholds | None] = []
-    for x in (la, lb):
+    for x in (ta, tb):
         try:
-            ths.append(find_thresholds(x.table, alpha=alpha, delta=delta))
+            ths.append(find_thresholds(x, alpha=alpha, delta=delta))
         except (NotEnoughData, InputError):
             ths.append(None)
     return Comparison(names, rows, len(sa), report, (ths[0], ths[1]), alpha)

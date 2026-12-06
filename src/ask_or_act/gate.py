@@ -44,6 +44,7 @@ import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from statistics import NormalDist
 from typing import Any, Literal
 
@@ -53,11 +54,14 @@ from ask_or_act.api import (
     DEFAULT_ALPHA,
     DEFAULT_DELTA,
     Data,
+    Loaded,
     Thresholds,
     _plain,
+    file_labels,
     find_thresholds,
     halves,
     load,
+    relabel,
 )
 from ask_or_act.core.types import JSON
 from ask_or_act.guarantees.fixed_sequence import _EPS, FastFit
@@ -503,6 +507,10 @@ def run_gate(
     """Run every check. Raises ``InputError`` (exit 6) and ``NotEnoughData`` (exit 7)."""
     start = time.perf_counter()
     ln, lb = load(new, **read_options), load(baseline, **read_options)
+    if isinstance(new, str | Path) and isinstance(baseline, str | Path):
+        label_n, label_b = file_labels([new, baseline])
+        ln = Loaded(relabel(ln.table, label_n), ln.warnings)
+        lb = Loaded(relabel(lb.table, label_b), lb.warnings)
     cn, cb, tn, tb = _pair(ln.table, lb.table)
     p, tol = policy, policy.tolerance
     th_new = find_thresholds(ln.table, alpha=p.alpha, delta=p.delta)
@@ -705,6 +713,9 @@ def _text(c: Check, status: Status, p_holm: float, p: Policy) -> str:
     head = f"{values}: {change}"
     if status == "fail":
         return f"{head}, worse beyond the {tol} tolerance (Holm p = {p_holm:.2g})"
+    better = c.high < 0 if c.name == "calibration" else c.low > 0
+    if status == "pass" and better:  # the whole interval is on the better side
+        return f"{head}, better"
     if status == "pass":
         return f"{head}, within the {tol} tolerance"
     return f"{head}, inconclusive: could be up to {worst} worse (tolerance {plain})"

@@ -112,7 +112,7 @@ def check_text(r: CheckResult, paint: Painter, *, quiet: bool = False) -> str:
             what = r.scale.describe()
             if r.confidence_of == "positive":
                 what = f"P({r.positive}) as {what}, converted to confidence in the predicted answer"
-            out.append(f"  ✓ confidence: {what}, {r.n_distinct:,} distinct values")
+            out.append(f"  ✓ confidence: {what}, {r.n_distinct:,} distinct values in all rows")
         if clean("split"):
             cal, test = r.labelled.get("calibration", 0), r.labelled.get("test", 0)
             if r.split_source == "column":

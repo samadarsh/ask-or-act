@@ -268,7 +268,7 @@ $ ask-or-act check support-bot.csv
 support-bot.csv: 2,400 rows (CSV)
   ✓ columns: id, prediction, confidence, human_label, split
   ✓ 2,400 unique ids
-  ✓ confidence: probabilities in [0, 1], 581 distinct values
+  ✓ confidence: probabilities in [0, 1], 581 distinct values in all rows
   ✓ split column: 1,000 calibration / 1,000 test labelled rows
   ! 38 rows have an empty prediction (lines 36, 52, 82, 149, 208, …): counted as wrong with confidence 0
   ! 400 rows have no human_label: used to estimate coverage only
@@ -302,7 +302,7 @@ $ ask-or-act check scores.csv --columns prediction=pred,confidence=conf,human_la
 scores.csv: 812 rows (CSV)
   ✓ columns: id, prediction ← pred, confidence ← conf, human_label ← label
   ✓ 812 unique ids
-  ✓ confidence: percentages 0–100, 65 distinct values
+  ✓ confidence: percentages 0–100, 65 distinct values in all rows
   ✓ no split column: 406 calibration / 406 test labelled rows, by hashing each id (seed 0); same file → same split
 
 Ready for metrics, thresholds and report.
@@ -318,7 +318,7 @@ $ ask-or-act check moderation.jsonl
 moderation.jsonl: 600 rows (JSONL)
   ✓ columns: id, prediction, confidence, human_label
   ✓ 600 unique ids
-  ✓ confidence: probabilities in [0, 1], 435 distinct values
+  ✓ confidence: probabilities in [0, 1], 435 distinct values in all rows
   ✓ no split column: 300 calibration / 300 test labelled rows, by hashing each id (seed 0); same file → same split
   ! 68% of answered rows have confidence below 0.5. With two labels (safe, unsafe), that looks like P(unsafe), not confidence in the predicted answer
     hint: if it is, pass --confidence-of positive --positive unsafe
@@ -336,7 +336,7 @@ $ ask-or-act check pilot.csv
 pilot.csv: 40 rows (CSV)
   ✓ columns: id, prediction, confidence, human_label
   ✓ 40 unique ids
-  ✓ confidence: probabilities in [0, 1], 27 distinct values
+  ✓ confidence: probabilities in [0, 1], 27 distinct values in all rows
   ✓ no split column: 19 calibration / 21 test labelled rows, by hashing each id (seed 0); same file → same split
   ! only 21 labelled rows in the test half: its risk estimate will have a wide confidence interval
     hint: label more rows if you can
@@ -361,8 +361,8 @@ model on the same rows. Warnings about the input go to stderr, and the result go
 $ ask-or-act thresholds support-bot-large.csv
 warning: support-bot-large.csv: 38 rows have an empty prediction (lines 36, 52, 82, 149,
   208, …): counted as wrong with confidence 0
-warning: support-bot-large.csv: 400 rows have no human_label: used to estimate coverage
-  only
+warning: support-bot-large.csv: 400 unlabelled rows, not scored (details: ask-or-act
+  check)
 support-bot-large.csv: 1,000 calibration / 1,000 test labelled rows (split column)
 
 Act when confidence ≥ 0.879; ask a human below. Covers 28% of decisions.
@@ -443,7 +443,7 @@ Calibration: confidence overstates accuracy by about 8 points (mean confidence 7
   ECE 0.078 [0.056–0.105]; a perfectly calibrated model would show about 0.030 at this n
     (95th percentile 0.043), so this is beyond noise.
 Ranking: the most confident half is 82.8% right; AUROC 0.76 [0.73–0.79].
-Confidence has 465 distinct values.
+Confidence has 465 distinct values in the test half.
 ```
 
 The metrics are computed on the **test half**: the calibration half is only for fitting
@@ -575,8 +575,7 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   = 0.1, δ = 0.1; tolerances: accuracy 1 point, calibration 0.02, coverage 5 points)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 1 point)
-  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
-    tolerance
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], better
   ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
     be up to 33.8 points worse (tolerance 5 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
@@ -598,8 +597,7 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   strict)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 1 point)
-  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
-    tolerance
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], better
   ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
     be up to 33.8 points worse (tolerance 5 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
@@ -628,8 +626,7 @@ gate: candidate.csv vs baseline base.csv, paired on 1,011 test / 989 calibration
   strict)
   ? accuracy     82.3% vs 83.8%: -1.5 points [-4.1, +1.1], inconclusive: could be up to
     4.1 points worse (tolerance 3 points)
-  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], within the 0.02
-    tolerance
+  ✓ calibration  excess ECE -0.008 vs +0.017: -0.024 [-0.053, -0.014], better
   ? coverage     60% vs 70% at α = 0.1: -10.5 points [-33.8, +11.9], inconclusive: could
     be up to 33.8 points worse (tolerance 10 points)
   ✓ certified    new: act ≥ 0.83; baseline: act ≥ 0.778 (α = 0.1, δ = 0.1)
@@ -736,7 +733,7 @@ Calibration: confidence overstates accuracy by about 8 points (mean confidence 9
   ECE 0.079 [0.062–0.103]; a perfectly calibrated model would show about 0.021 at this n
     (95th percentile 0.031), so this is beyond noise.
 Ranking: the most confident half is 92.6% right; AUROC 0.77 [0.74–0.81].
-Confidence has 295 distinct values.
+Confidence has 295 distinct values in the test half.
 
 saved: ask-or-act-demo/report.html (1 model, 2,000 labelled rows; opens offline, no external files)
 

@@ -11,6 +11,7 @@ import json
 import math
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -639,7 +640,40 @@ def build_parser() -> argparse.ArgumentParser:
     aud.add_argument(
         "--min-words", type=int, default=5, help="skip prompts shorter than this many words"
     )
+    _group_commands(parser, sub)
     return parser
+
+
+# How `ask-or-act --help` lists the commands. Every command is in exactly one group
+# (tests/test_cli.py checks).
+COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Your predictions",
+        ("check", "thresholds", "metrics", "compare", "report", "gate", "changelog", "demo"),
+    ),
+    ("Benchmark tooling", ("data", "run", "judge", "study", "audit-redaction")),
+)
+
+
+def _group_commands(parser: argparse.ArgumentParser, sub: Any) -> None:
+    """List the commands in COMMAND_GROUPS under the description; argparse itself can
+    only print them as one flat list. Parsing is unchanged (``sub.choices``)."""
+    import textwrap
+
+    helps = {a.dest: (a.help or "").replace("%%", "%") for a in sub._choices_actions}
+    width = parser._get_formatter()._width
+    col = max(len(n) for n in helps) + 4
+    lines: list[str] = []
+    for title, names in COMMAND_GROUPS:
+        lines.append(f"\n{title}:")
+        for name in names:
+            text = textwrap.wrap(helps[name], max(20, width - col)) or [""]
+            lines.append(f"  {name:<{col - 2}}{text[0]}")
+            lines += [" " * col + t for t in text[1:]]
+    parser.description = (parser.description or "") + "\n" + "\n".join(lines)
+    sub.metavar = "<command>"
+    sub.help = "one of the commands above; ask-or-act <command> --help for its options"
+    sub._choices_actions = []  # already listed, by group
 
 
 def _run_thresholds(args: argparse.Namespace) -> int:
@@ -951,6 +985,16 @@ class _Out:
 _QUIET_WARNINGS = frozenset({"few_calibration", "small_test"})
 
 
+def _short(p: Any) -> Any:
+    """A warning as the analysis commands show it. ``check`` explains unlabelled rows in
+    full; elsewhere one short line per file is enough."""
+    if p.code != "unlabelled":
+        return p
+    return replace(
+        p, message=f"{p.count:,} unlabelled rows, not scored (details: ask-or-act check)", hint=""
+    )
+
+
 def _load_tables(paths: Sequence[Path], args: argparse.Namespace, out: _Out) -> list[Any] | int:
     """Read every file (all problems shown), or return the exit code."""
     from ask_or_act import api, exit_codes, predictions
@@ -962,7 +1006,8 @@ def _load_tables(paths: Sequence[Path], args: argparse.Namespace, out: _Out) -> 
         return exit_codes.USAGE
     tables = []
     failed = False
-    for path in paths:
+    labels = api.file_labels(paths)
+    for path, label in zip(paths, labels, strict=True):
         source: Any = sys.stdin if str(path) == "-" else path
         try:
             loaded = api.load(source, **opts)
@@ -973,8 +1018,8 @@ def _load_tables(paths: Sequence[Path], args: argparse.Namespace, out: _Out) -> 
                     out.problem(p, path.name)
             out.say(f"  (ask-or-act check {path} shows every problem)")
             continue
-        out.warnings([w for w in loaded.warnings if w.code not in _QUIET_WARNINGS], path.name)
-        tables.append(loaded.table)
+        out.warnings([_short(w) for w in loaded.warnings if w.code not in _QUIET_WARNINGS], label)
+        tables.append(loaded.table if str(path) == "-" else api.relabel(loaded.table, label))
     return exit_codes.BAD_INPUT if failed else tables
 
 
