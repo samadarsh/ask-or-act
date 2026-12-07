@@ -370,3 +370,67 @@ Google, launched 2026-11-11.
 **What we take**
 - A first-class decider in M3. Its native probabilities are one of the confidence
   signals compared in the study.
+
+---
+
+## Next pieces (not started)
+
+### A borderline-certificate hint
+
+**The problem.** The 1 − δ of a certified threshold is over all calibration samples,
+including the ones that certify nothing (docs/guarantees.md). For a borderline model,
+whose error rate near the top of the scale is close to α, few samples certify, and the
+ones that do were often lucky. `thresholds` could say so. The aim is a hint that fires
+on borderline models and stays quiet on comfortable ones.
+
+**Tried and dropped (2026-12-07): a thin margin at λ̂.** Two definitions at the step
+that certified λ̂, with α = δ = 0.1 and 4 scan starts (level δ/4 = 0.025):
+- P: the p-value is above half its level.
+- U: the upper error bound is within 2 points of α.
+
+| data | P fires | U fires |
+|---|---|---|
+| `demo`, overconfidence 1 (the default), seeds 0–99 | 91% | 100% |
+| `demo`, overconfidence 0, seeds 0–99 | 97% | 100% |
+| `demo`, overconfidence 3, seeds 0–99 | 78% | 100% |
+
+The default demo file (seed 0) fires both: λ̂ 0.925, p 0.0132 (0.53 of the level),
+upper bound 0.097.
+
+Why: the scan lowers the threshold until a test fails, so λ̂ is the lowest threshold
+that still passes. On a fine grid its upper bound sits just under α (0.097–0.099
+above). A thin margin at λ̂ is what every certificate looks like.
+
+It doesn't pick out bad certificates either. In a borderline simulation (confidence
+uniform on 0.80–0.98, P(right) = confidence − shift, 1,000 calibration rows, 400
+samples per shift):
+
+| shift | samples that certify | true risk > α given certified | unconditional |
+|---|---|---|---|
+| 0.06 | 11 / 400 | 4 / 11 | 1.0% |
+| 0.07 | 5 / 400 | 5 / 5 | 1.2% |
+| 0.08 | 1 / 400 | 1 / 1 | 0.2% |
+
+At shift 0.06, U fired on all 11 certified samples, and P on 9. The true risk exceeded
+α in 3 of the 9 where P fired and 1 of the 2 where it didn't. Unconditionally the
+violations stay within δ, as the guarantee says; conditionally they don't.
+
+**The idea to evaluate: the certification rate over calibration resamples.** Resample
+the calibration half with replacement (say 200 draws), rerun the same pre-registered
+scan on each, and report the share of resamples that certify any threshold. The demo
+certifies on every seed, so it should score near 100%; a borderline model certifies
+only on lucky samples, so it should score lower. The hint would read like "certified in
+only 35% of resamples of your calibration rows: treat this threshold as borderline".
+The cost is one scan per resample.
+
+**The bias to check first.** The resamples are drawn from a sample that has just
+certified, so they inherit its luck. The resampled rate estimates P(certify | the
+empirical distribution), which is optimistic for exactly the samples the hint is meant
+to flag: a winner's curse. Before it ships:
+- In the simulation above, compare the resampled rate with the true certification
+  probability (estimated there from 400 samples: about 3%, 1% and 0.25%), and check
+  whether it separates violating from non-violating certificates.
+- Pre-register the cutoff for "low" from that simulation and the fakes only, never from
+  study data.
+- It is a diagnostic, not a guarantee. If it is ever stated as one, it needs a paper and
+  a theorem first (rule 4).
