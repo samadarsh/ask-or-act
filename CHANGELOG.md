@@ -5,7 +5,7 @@ format; versions follow [Semantic Versioning](https://semver.org/).
 This is not the *decision* changelog that `ask-or-act gate` and `ask-or-act changelog`
 keep for your own model changes (see [docs/gate.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate.md)).
 
-## [Unreleased]
+## [1.0.1] - 2026-12-07
 
 ### Changed
 
@@ -97,5 +97,5 @@ The first release. Release candidates 1.0.0rc1–rc3 went to TestPyPI only.
   [docs/results-interpretation.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md))
   and a Results section in the README.
 
-[Unreleased]: https://github.com/samadarsh/ask-or-act/compare/v1.0.0...HEAD
+[1.0.1]: https://github.com/samadarsh/ask-or-act/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/samadarsh/ask-or-act/releases/tag/v1.0.0
