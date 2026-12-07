@@ -121,9 +121,9 @@ ask-or-act changelog --last 5      # what changed, what you expected, what happe
 - **On GitHub,** a composite Action comments the result on the pull request:
 
 ```yaml
-# the 1.0.0 version commit; the v1.0.0 tag is on the next commit, which changes only
+# the 1.0.1 version commit; the v1.0.1 tag is on the next commit, which changes only
 # docs and tests (a commit can't contain its own SHA). Always a full SHA, never a tag.
-- uses: samadarsh/ask-or-act@453b52f073e66f6a1cb57560f4f229441ee7ee79
+- uses: samadarsh/ask-or-act@672e350bcceb2867c9aefe6896c496f2279ea28e
   with:
     new: predictions.csv
 ```

@@ -56,9 +56,9 @@ def test_actions_are_pinned_to_a_commit(path: Path) -> None:
         assert re.fullmatch(r"[0-9a-f]{40}", ref.partition("@")[2]), ref
 
 
-# The 1.0.0 commit that users' snippets pin. The release tag sits on the commit after
+# The 1.0.1 commit that users' snippets pin. The release tag sits on the commit after
 # it (a commit can't contain its own SHA); docs/release.md, "The release".
-ACTION_PIN = "453b52f073e66f6a1cb57560f4f229441ee7ee79"
+ACTION_PIN = "672e350bcceb2867c9aefe6896c496f2279ea28e"
 
 
 @pytest.mark.parametrize(

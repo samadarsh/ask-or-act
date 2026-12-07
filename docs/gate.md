@@ -147,21 +147,21 @@ permissions:
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   - run: python eval/predict.py --out predictions.csv   # yours
-  # the 1.0.0 version commit; the v1.0.0 tag is on the next commit, which changes only
+  # the 1.0.1 version commit; the v1.0.1 tag is on the next commit, which changes only
   # docs and tests (a commit can't contain its own SHA). Always a full SHA, never a tag.
-  - uses: samadarsh/ask-or-act@453b52f073e66f6a1cb57560f4f229441ee7ee79
+  - uses: samadarsh/ask-or-act@672e350bcceb2867c9aefe6896c496f2279ea28e
     with:
       new: predictions.csv
       change: ${{ github.event.pull_request.title }}
 ```
 
-**Which commit.** `453b52f` is the 1.0.0 version commit. The `v1.0.0` tag is on the
+**Which commit.** `672e350` is the 1.0.1 version commit. The `v1.0.1` tag is on the
 commit after it, which only puts this SHA into the snippets and changes docs and tests: a
 commit can't contain its own SHA. To check that the pinned commit runs exactly the
 released code, in a clone of this repository:
 
 ```sh
-git diff --stat 453b52f v1.0.0 -- action.yml src pyproject.toml uv.lock   # prints nothing
+git diff --stat 672e350 v1.0.1 -- action.yml src pyproject.toml uv.lock   # prints nothing
 ```
 
 **What it does:**

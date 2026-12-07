@@ -139,8 +139,8 @@ All four must pass before a change is done.
 7. Benchmark study
 8. Release. Checklist:
    - [x] Update the Action snippet's SHA: replace `COMMIT_SHA` with the release commit
-     SHA in README.md, docs/gate.md and examples/github/gate.yml. Pinned to 453b52f
-     (Version 1.0.0); the tag goes on the next commit (docs/release.md, "The release").
+     SHA in README.md, docs/gate.md and examples/github/gate.yml. Pinned to 672e350
+     (Version 1.0.1); the tag goes on the next commit (docs/release.md, "The release").
 
 ## Design notes for later milestones
 
