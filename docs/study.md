@@ -101,7 +101,7 @@ The calibration half was never used in the smoke or pilot runs, so thresholds ar
 on untouched data. Banking77's target registration came ~7 minutes after the first
 Banking77 pilot calls; this is disclosed in docs/guarantees.md and is not changed.
 
-## Study freeze (2026-11-22 UTC, before day 2, until the study ends)
+## Study freeze (2026-11-21 UTC, 0edc388, before day 2, until the study ends)
 
 The study and pilot configs, and the code that resolves them into requests and cache
 keys, are frozen. `tests/test_study_freeze.py` pins four hashes per config (44
