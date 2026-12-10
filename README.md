@@ -1,4 +1,8 @@
+<div align="center">
+
 # ask-or-act
+
+**Know when your AI can decide on its own, and when it should ask a human: a confidence threshold with a statistical guarantee on the error rate, from a file of the model's decisions.**
 
 [![PyPI](https://img.shields.io/pypi/v/ask-or-act)](https://pypi.org/project/ask-or-act/)
 [![Python](https://img.shields.io/pypi/pyversions/ask-or-act)](https://pypi.org/project/ask-or-act/)
@@ -6,27 +10,21 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/samadarsh/ask-or-act/blob/main/LICENSE)
 [![Try it in your browser](https://img.shields.io/badge/try_it-in_your_browser-orange)](https://samadarsh.github.io/ask-or-act/)
 
-**Know when your AI can decide on its own, and when it should ask a human.**
+[Try it in your browser](https://samadarsh.github.io/ask-or-act/) · [Documentation](https://github.com/samadarsh/ask-or-act/tree/main/docs) · [Study results](https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md) · [Changelog](https://github.com/samadarsh/ask-or-act/blob/main/CHANGELOG.md)
+
+<a href="https://samadarsh.github.io/ask-or-act/"><img src="https://raw.githubusercontent.com/samadarsh/ask-or-act/main/docs/images/playground.png" alt="The ask-or-act playground running the demo in a browser" width="820"></a>
+
+<sub>The real package running in the browser with Pyodide. No server: files you open never leave the page.</sub>
+
+| 816 | 1 | 4 LLMs × 3 tasks | $0 |
+|:---:|:---:|:---:|:---:|
+| tests, run on Python 3.12–3.14 in CI | required dependency (NumPy) | in a pre-registered benchmark study | cost of that study, on a free tier |
+
+</div>
 
 `ask-or-act` takes a file of a model's decisions, each with the model's confidence and the
 right answer from a human. It tells you how good the decisions are, whether the confidence
-can be believed, and above what confidence the model can act without a person checking,
-with a statistical guarantee on the error rate.
-
-<p align="center">
-  <a href="https://samadarsh.github.io/ask-or-act/">
-    <img src="https://raw.githubusercontent.com/samadarsh/ask-or-act/main/docs/images/playground.png" alt="The ask-or-act playground running the demo in a browser" width="820">
-  </a>
-  <br>
-  <sub>The real package running in the browser with Pyodide. No server: files you open never leave the page.</sub>
-</p>
-
-<p align="center">
-  <b><a href="https://samadarsh.github.io/ask-or-act/">Try it in your browser</a></b>
-  &nbsp;·&nbsp; <a href="https://github.com/samadarsh/ask-or-act/tree/main/docs">Documentation</a>
-  &nbsp;·&nbsp; <a href="https://github.com/samadarsh/ask-or-act/blob/main/docs/results-interpretation.md">Study results</a>
-  &nbsp;·&nbsp; <a href="https://github.com/samadarsh/ask-or-act/blob/main/CHANGELOG.md">Changelog</a>
-</p>
+can be believed, and above what confidence the model can act without a person checking.
 
 ## Why
 
