@@ -36,12 +36,11 @@ It then recommends act / ask / escalate thresholds with statistical guarantees.
 ## Commands
 
 ```sh
-uv sync                     # install (creates .venv)
+uv sync                     # install (creates .venv; the dev group pulls in every extra)
 uv run pytest               # tests
 uv run ruff check           # lint      (uv run ruff check --fix to autofix)
 uv run ruff format          # format
 uv run mypy                 # strict type check of src/ and tests/
-uv sync --all-extras        # + optional `data` deps (huggingface-hub, pyarrow)
 uv run ask-or-act run configs/fake-banking77.toml --dry-run   # plan + cost, no calls
 uv run ask-or-act run configs/fake-banking77.toml             # run, cache, save to runs/
 uv run ask-or-act metrics runs/<id>                # metrics table + runs/<id>/metrics.json

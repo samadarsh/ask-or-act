@@ -216,7 +216,7 @@ what it means, with every figure linked to its line, is in
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12+ is fetched automatically.
 
 ```sh
-uv sync --all-extras    # create .venv with every optional extra
+uv sync                 # create .venv, with every optional extra (the dev group)
 uv run pytest           # tests (no network)
 uv run ruff check       # lint
 uv run ruff format      # format

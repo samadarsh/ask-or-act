@@ -41,6 +41,7 @@ providers = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "ask-or-act", extra = ["classic", "data", "providers"] },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -61,6 +62,7 @@ provides-extras = ["providers", "classic", "data"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "ask-or-act", extras = ["providers", "classic", "data"] },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
