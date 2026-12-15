@@ -759,7 +759,8 @@ def _check_rows(
             Problem(
                 "conf_empty",
                 "error",
-                f"confidence is empty in {_rows(bad.count('conf_empty'))} that have a "
+                f"confidence is empty in {_rows(bad.count('conf_empty'))} that "
+                f"{'has' if bad.count('conf_empty') == 1 else 'have'} a "
                 f"prediction ({bad.where('conf_empty')})",
                 "leave both empty for a failed decision; otherwise give a confidence",
                 bad.first("conf_empty"),
@@ -922,12 +923,19 @@ def _check_rows(
             )
         )
     distinct = len(set(answered))
+    # Rows whose confidence was empty, not a number or out of range are reported as errors
+    # above and left out here, so say so: "every confidence is 0.3" next to an error about
+    # a confidence of 1.5 would contradict itself.
+    invalid = sum(1 for c, p in zip(conf, preds, strict=True) if p is not None and c is None)
+    valid = "valid " if invalid else ""
+    left_out = f" ({_rows(invalid)} with an invalid confidence left out)" if invalid else ""
     if answered and distinct == 1:
         problems.append(
             Problem(
                 "constant_conf",
                 "warning",
-                f"every confidence is {_num(answered[0])}: no threshold can separate anything",
+                f"every {valid}confidence is {_num(answered[0])}{left_out}: "
+                "no threshold can separate anything",
                 "check that the confidence column is the model's score",
             )
         )
@@ -936,7 +944,8 @@ def _check_rows(
             Problem(
                 "few_conf",
                 "warning",
-                f"confidence has only {distinct} distinct values: thresholds will be coarse",
+                f"{valid}confidence has only {distinct} distinct values{left_out}: "
+                "thresholds will be coarse",
                 "common for verbalized confidence; a finer signal gives finer thresholds",
             )
         )

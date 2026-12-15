@@ -208,6 +208,31 @@ def test_each_warning_is_reported_and_the_table_still_builds(
     assert result.table is not None
 
 
+def _message(result: Any, code: str) -> str:
+    return str(next(p.message for p in result.problems if p.code == code))
+
+
+@pytest.mark.parametrize(("n", "verb"), [(1, "has"), (2, "have")])
+def test_empty_confidence_message_agrees_with_its_count(tmp_path: Path, n: int, verb: str) -> None:
+    rows = [f"e{i},a,,a" for i in range(n)]
+    result = _run(tmp_path, _csv(*rows, *_distinct(60)))
+    assert f"that {verb} a prediction" in _message(result, "conf_empty")
+
+
+def test_constant_confidence_warning_says_invalid_rows_were_left_out(tmp_path: Path) -> None:
+    """With a confidence of 1.5 reported as an error, "every confidence is 0.3" would
+    contradict it: the warning only covers the valid confidences, and says so."""
+    result = _run(tmp_path, _csv("x,a,1.5,a", "y,a,,a", *_many(60, conf="0.3")))
+    assert {"conf_range", "conf_empty"} <= _codes(result, "error")
+    message = _message(result, "constant_conf")
+    assert message.startswith("every valid confidence is 0.3 (2 rows with an invalid ")
+
+
+def test_constant_confidence_warning_is_unchanged_without_invalid_rows(tmp_path: Path) -> None:
+    message = _message(_run(tmp_path, _csv(*_many(60, conf="0.3"))), "constant_conf")
+    assert message == "every confidence is 0.3: no threshold can separate anything"
+
+
 def test_clean_file_has_no_problems_and_converts_every_row(tmp_path: Path) -> None:
     rows = [
         f"r{i},{'ab'[i % 2]},{0.5 + i / 2000:.4f},{'ab'[(i // 3) % 2]},a|b,"

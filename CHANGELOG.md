@@ -5,6 +5,17 @@ format; versions follow [Semantic Versioning](https://semver.org/).
 This is not the *decision* changelog that `ask-or-act gate` and `ask-or-act changelog`
 keep for your own model changes (see [docs/gate.md](https://github.com/samadarsh/ask-or-act/blob/main/docs/gate.md)).
 
+## [Unreleased]
+
+### Fixed
+
+- `check`: when some confidences are invalid (empty, not a number or out of range), the
+  constant- and few-confidence warnings now say "every valid confidence …" and how many
+  rows they left out, instead of contradicting the error about those rows.
+- `check`: "confidence is empty in 1 row that has a prediction" (was "that have").
+- Development: a plain `uv sync` installs the optional extras the tests and mypy need
+  (httpx, huggingface-hub); before, only `uv sync --all-extras` did.
+
 ## [1.0.1] - 2026-12-07
 
 ### Changed
